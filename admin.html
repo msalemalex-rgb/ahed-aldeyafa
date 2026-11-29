@@ -1877,11 +1877,41 @@ function applyFold(){
     const b=el.querySelector('.capsx');if(b)b.textContent=on?'▸':'▾';
   });
 }
-function toggleCat(ci,e){
+function toggleCat(el,e){
   if(e){e.stopPropagation();e.preventDefault();}
+  const ci=catIdx(el);if(ci<0)return;
   const s=foldGet(),k=foldKey(ci);
   if(s.has(k))s.delete(k);else s.add(k);
   foldSave(s);applyFold();
+}
+/* ===== العنونة بالموضع لا بالرقم =====
+   كانت كل خانة في المحرر تحمل رقم قسمها وصنفها مكتوبًا في الـHTML
+   (`DATA.menu[3].items[7].name=...`). فأي حركة تغيّر الترتيب — سحب أو حذف أو
+   إضافة — تُبطل أرقام كل ما بعدها، ولم يكن أمام الكود إلا أن يهدم المحرر
+   كلّه ويبنيه من جديد ليعيد ترقيمه: عشرون قسمًا وتسعة وستون صنفًا وصورها،
+   لتحريك صفٍّ واحد.
+   وهنا يُقرأ الموضع من الصفحة وقت الحدث نفسه، فلا رقم يُحفظ ولا يبطل،
+   ولا حاجة لإعادة بناء شيء بعد أي حركة. */
+function rowsIn(parent,sel){
+  return [].slice.call(parent.children).filter(function(n){return n.matches&&n.matches(sel);});
+}
+function catIdx(el){
+  const card=el.closest('.card');if(!card||!card.parentNode)return -1;
+  return rowsIn(card.parentNode,'.card').indexOf(card);
+}
+function itemIdx(el){
+  const row=el.closest('.item-block');if(!row||!row.parentNode)return -1;
+  return rowsIn(row.parentNode,'.item-block').indexOf(row);
+}
+function catOf(el){const i=catIdx(el);return i<0?null:DATA.menu[i];}
+function itemOf(el){const c=catOf(el),i=itemIdx(el);return (c&&i>=0)?c.items[i]:null;}
+function setCatField(el,k,v){const c=catOf(el);if(c)c[k]=v;}
+function setItemField(el,k,v){const it=itemOf(el);if(it)it[k]=v;}
+/** عدّاد الأصناف على رأس القسم — يُحدَّث وحده بدل إعادة بناء البطاقة. */
+function syncCatCount(card){
+  if(!card)return;
+  const n=card.querySelector('.catn');
+  if(n)n.textContent=rowsIn(card,'.item-block').length;
 }
 function foldAll(on){
   const s=new Set();
@@ -1890,7 +1920,7 @@ function foldAll(on){
 }
 /* ===== سحب وإفلات لترتيب الأقسام والأصناف ===== */
 let _dg=null;
-function dragStart(e,kind,ci){
+function dragStart(e,kind){
   if(e.button!=null&&e.button!==0)return;
   const row=e.currentTarget.closest(kind==='cat'?'.card':'.item-block');
   if(!row||!row.parentNode)return;
@@ -1900,11 +1930,11 @@ function dragStart(e,kind,ci){
   const from=list.indexOf(row);if(from<0)return;
   const sy=window.pageYOffset||document.documentElement.scrollTop||0;
   const rects=list.map(function(el){const r=el.getBoundingClientRect();return {top:r.top+sy,bottom:r.bottom+sy,height:r.height};});
-  _dg={kind:kind,ci:ci,from:from,to:from,row:row,list:list,rects:rects,pageY0:e.clientY+sy,clientY:e.clientY,raf:0};
+  _dg={kind:kind,from:from,to:from,row:row,list:list,rects:rects,pageY0:e.clientY+sy,clientY:e.clientY,raf:0};
   row.classList.add('dragging');document.body.classList.add('dragbusy');
   window.addEventListener('pointermove',dragMove,{passive:false});
   window.addEventListener('pointerup',dragEnd);window.addEventListener('pointercancel',dragEnd);
-  _dg.raf=setInterval(dragTick,16);
+  _dg.raf=requestAnimationFrame(dragFrame);
 }
 function dragApply(){
   if(!_dg)return;
@@ -1922,75 +1952,151 @@ function dragApply(){
     else if(_dg.from>to&&k>=to&&k<_dg.from)sh=fr.height;
     el.style.transform=sh?('translateY('+sh+'px)'):'';});
 }
-function dragTick(){
+/* إطار واحد في الدورة: التمرير عند الحافة ثم رسم واحد.
+   كان مؤقّتٌ كل ١٦ مللي ثانية يعمل طول السحب ولو لم يكن ثمّة تمرير، ومعه
+   `dragMove` ترسم مع كل حركة فأرة — فالحساب يجري أكثر من مئة مرة في الثانية
+   على كل الصفوف. الآن مرة واحدة لكل إطار، وهي أسرع ما تعرضه الشاشة أصلًا. */
+function dragFrame(){
   if(!_dg)return;
   const vh=window.innerHeight,y=_dg.clientY,EDGE=110;let sp=0;
   if(y<EDGE)sp=-Math.ceil((EDGE-y)/4);
   else if(y>vh-EDGE)sp=Math.ceil((y-(vh-EDGE))/4);
-  if(sp){sp=Math.max(-30,Math.min(30,sp));window.scrollBy(0,sp);dragApply();}
+  if(sp){sp=Math.max(-30,Math.min(30,sp));window.scrollBy(0,sp);}
+  if(_dg.dirty||sp){_dg.dirty=false;dragApply();}
+  _dg.raf=requestAnimationFrame(dragFrame);
 }
 function dragMove(e){
   if(!_dg)return;e.preventDefault();
-  _dg.clientY=e.clientY;dragApply();
+  _dg.clientY=e.clientY;_dg.dirty=true;
 }
 function dragEnd(){
-  if(!_dg)return;const g=_dg;_dg=null;
-  if(g.raf)clearInterval(g.raf);
+  if(!_dg)return;
+  /* آخر حركة للمؤشر قد تقع بعد آخر إطار رُسم، فيُحسب الموضع النهائي هنا
+     قبل قراءته — وإلا ضاعت السحبة القصيرة أو السريعة بلا أثر. */
+  dragApply();
+  const g=_dg;_dg=null;
+  if(g.raf)cancelAnimationFrame(g.raf);
   window.removeEventListener('pointermove',dragMove);
   window.removeEventListener('pointerup',dragEnd);window.removeEventListener('pointercancel',dragEnd);
   g.list.forEach(function(el){el.style.transform='';el.classList.remove('dragging');});
   document.body.classList.remove('dragbusy');
-  if(g.to!==g.from){
-    const arr=(g.kind==='cat')?DATA.menu:DATA.menu[g.ci].items;
-    if(!Array.isArray(arr)||g.from>=arr.length||g.to>=arr.length){renderMenuEditor();return;}
-    const m=arr.splice(g.from,1)[0];arr.splice(g.to,0,m);
-    try{toast('تم الترتيب — اضغط «حفظ المنيو» للتثبيت');}catch(_){}
-  }
-  renderMenuEditor();
+  if(g.to===g.from)return;   // لمسةٌ بلا حركة: لا شيء يتغيّر ولا شيء يُعاد بناؤه
+  const arr=(g.kind==='cat')?DATA.menu:(catOf(g.row)||{}).items;
+  if(!Array.isArray(arr)||g.from>=arr.length||g.to>=arr.length){renderMenuEditor();return;}
+  const m=arr.splice(g.from,1)[0];arr.splice(g.to,0,m);
+  // الصفّ نفسه يُنقل في مكانه — لا هدم ولا إعادة بناء ولا إعادة تحميل صور.
+  const ref=g.list[g.to];
+  if(g.to>g.from)ref.parentNode.insertBefore(g.row,ref.nextSibling);
+  else ref.parentNode.insertBefore(g.row,ref);
+  if(g.kind==='cat')try{applyFold();}catch(_){}
+  try{toast('تم الترتيب — اضغط «حفظ المنيو» للتثبيت');}catch(_){}
 }
+const ITEM_HEAD='<div class="item-head"><span></span><span>اسم الصنف</span><span>English</span><span>الوصف</span><span>السعر</span><span>الوقت (د)</span><span>متاح</span><span>صورة</span><span>حذف</span><span>خيارات</span></div>';
+const _at=(s)=>String(s==null?'':s).replace(/"/g,'&quot;');
+function thumbHTML(it){
+  return it.img
+    ? `<img class="ib-thumb" src="${it.img}" onerror="this.outerHTML='<div class=&quot;ib-thumb noimg&quot;>صورة</div>'">`
+    : '<div class="ib-thumb noimg">صورة</div>';
+}
+function itemRowHTML(it){
+  const av=it.available!==false;
+  return `<div class="item-block">
+        <span class="dragh" title="اسحب للترتيب" onpointerdown="dragStart(event,'item')">⠿</span>
+        ${thumbHTML(it)}
+        <input class="ib-name" value="${_at(it.name)}" oninput="setItemField(this,'name',this.value)" placeholder="اسم الطبق">
+        <input class="ib-desc" dir="ltr" value="${_at(it.nameEn)}" oninput="setItemField(this,'nameEn',this.value)" placeholder="English name">
+        <input class="ib-desc" value="${_at(it.desc)}" oninput="setItemField(this,'desc',this.value)" placeholder="الوصف">
+        <input class="num" type="number" step="0.05" value="${it.price}" oninput="setItemField(this,'price',parseFloat(this.value)||0)">
+        <input class="num" type="number" step="5" value="${it.prepTime!=null?it.prepTime:20}" oninput="setItemField(this,'prepTime',parseInt(this.value)||0)">
+        <button class="avail-btn ${av?'avail-on':'avail-off'}" onclick="toggleAvail(this)">${av?'✅':'🚫'}</button>
+        <label class="iconbtn up-ic" title="رفع صورة">📷<input type="file" accept="image/*" onchange="onItemImg(this)"></label>
+        <button class="iconbtn del-ic" title="حذف الصنف" onclick="delItem(this)">🗑</button>
+        <button class="iconbtn opt-ic" title="خيارات الإضافات المجانية" onclick="editOpts(this)">⚙️</button>
+      </div>`;
+}
+function catCardHTML(c){
+  return `<div class="card">
+      <div class="cat-head">
+        <span class="dragh" title="اسحب لترتيب القسم" onpointerdown="dragStart(event,'cat')">⠿</span>
+        <button type="button" class="capsx" title="طي أو فتح القسم" onclick="toggleCat(this,event)">▾</button>
+        <input value="${_at(c.cat)}" oninput="setCatField(this,'cat',this.value)" style="font-family:Calibri,'Segoe UI','Cairo',sans-serif;font-weight:700;color:var(--maroon);margin:0">
+        <input dir="ltr" value="${_at(c.catEn)}" oninput="setCatField(this,'catEn',this.value)" placeholder="English name" style="font-family:Calibri,'Segoe UI','Cairo',sans-serif;font-weight:700;color:var(--maroon);margin:0;max-width:190px">
+        <span class="catn" title="عدد الأصناف">${c.items.length}</span>
+        <button class="delx" onclick="delCat(this)">🗑</button>
+      </div>
+      ${ITEM_HEAD}
+      ${c.items.map(itemRowHTML).join('')}
+      <button class="addbtn" onclick="addItem(this)">+ إضافة صنف</button>
+    </div>`;
+}
+/* البناء الكامل — عند تحميل المنيو فقط. وكل ما بعده تعديلٌ في مكانه. */
 function renderMenuEditor(){
   const box=document.getElementById('menuEditor');
-  box.innerHTML=DATA.menu.map((c,ci)=>{
-    const items=c.items.map((it,ii)=>{
-      const av=it.available!==false;
-      const img=it.img?`<img class="ib-thumb" src="${it.img}" onerror="this.outerHTML='<div class=&quot;ib-thumb noimg&quot;>صورة</div>'">`:`<div class="ib-thumb noimg">صورة</div>`;
-      return `<div class="item-block">
-        <span class="dragh" title="اسحب للترتيب" onpointerdown="dragStart(event,'item',${ci})">\u283F</span>
-        ${img}
-        <input class="ib-name" value="${(it.name||'').replace(/"/g,'&quot;')}" oninput="DATA.menu[${ci}].items[${ii}].name=this.value" placeholder="اسم الطبق">
-        <input class="ib-desc" dir="ltr" value="${(it.nameEn||'').replace(/"/g,'&quot;')}" oninput="DATA.menu[${ci}].items[${ii}].nameEn=this.value" placeholder="English name">
-        <input class="ib-desc" value="${(it.desc||'').replace(/"/g,'&quot;')}" oninput="DATA.menu[${ci}].items[${ii}].desc=this.value" placeholder="الوصف">
-        <input class="num" type="number" step="0.05" value="${it.price}" oninput="DATA.menu[${ci}].items[${ii}].price=parseFloat(this.value)||0">
-        <input class="num" type="number" step="5" value="${it.prepTime!=null?it.prepTime:20}" oninput="DATA.menu[${ci}].items[${ii}].prepTime=parseInt(this.value)||0">
-        <button class="avail-btn ${av?'avail-on':'avail-off'}" onclick="toggleAvail(${ci},${ii})">${av?'✅':'🚫'}</button>
-        <label class="iconbtn up-ic" title="رفع صورة">📷<input type="file" accept="image/*" onchange="onItemImg(${ci},${ii},this)"></label>
-        <button class="iconbtn del-ic" title="حذف الصنف" onclick="delItem(${ci},${ii})">🗑</button>
-        <button class="iconbtn opt-ic" title="خيارات الإضافات المجانية" onclick="editOpts(${ci},${ii})">⚙️</button>
-      </div>`;
-    }).join('');
-    return `<div class="card">
-      <div class="cat-head">
-        <span class="dragh" title="اسحب لترتيب القسم" onpointerdown="dragStart(event,'cat',${ci})">\u283F</span>
-        <button type="button" class="capsx" title="طي أو فتح القسم" onclick="toggleCat(${ci},event)">\u25BE</button>
-        <input value="${(c.cat||'').replace(/"/g,'&quot;')}" oninput="DATA.menu[${ci}].cat=this.value" style="font-family:Calibri,'Segoe UI','Cairo',sans-serif;font-weight:700;color:var(--maroon);margin:0">
-        <input dir="ltr" value="${(c.catEn||'').replace(/"/g,'&quot;')}" oninput="DATA.menu[${ci}].catEn=this.value" placeholder="English name" style="font-family:Calibri,'Segoe UI','Cairo',sans-serif;font-weight:700;color:var(--maroon);margin:0;max-width:190px">
-        <span class="catn" title="عدد الأصناف">${c.items.length}</span>
-        <button class="delx" onclick="delCat(${ci})">🗑</button>
-      </div>
-      ${c.items.length?`<div class="item-head"><span></span><span>اسم الصنف</span><span>English</span><span>الوصف</span><span>السعر</span><span>الوقت (د)</span><span>متاح</span><span>صورة</span><span>حذف</span><span>خيارات</span></div>`:''}
-      ${items}
-      <button class="addbtn" onclick="addItem(${ci})">+ إضافة صنف</button>
-    </div>`;
-  }).join('');
+  box.innerHTML=DATA.menu.map(catCardHTML).join('');
   try{applyFold();}catch(_){}
   refreshHiddenBar();refreshNoImgBar();
 }
-function toggleAvail(ci,ii){const it=DATA.menu[ci].items[ii];it.available=(it.available===false);renderMenuEditor();}
-function onItemImg(ci,ii,inp){const f=inp.files[0];if(!f)return;const rd=new FileReader();rd.onload=function(){const img=new Image();img.onload=function(){const c=document.createElement('canvas');const max=500;let w=img.width,h=img.height;if(w>h){if(w>max){h=Math.round(h*max/w);w=max;}}else{if(h>max){w=Math.round(w*max/h);h=max;}}c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);let url;try{url=c.toDataURL('image/jpeg',0.72);}catch(_){url=rd.result;}DATA.menu[ci].items[ii].img=url;renderMenuEditor();toast("✅ تم اختيار الصورة — اضغط حفظ المنيو");};img.src=rd.result;};rd.readAsDataURL(f);}
-function addItem(ci){DATA.menu[ci].items.push({id:Date.now(),name:"",nameEn:"",desc:"",price:0,img:"",prepTime:20,available:true});renderMenuEditor();}
-function delItem(ci,ii){if(!confirm("حذف هذا الصنف؟"))return;DATA.menu[ci].items.splice(ii,1);renderMenuEditor();}
-function addCat(){DATA.menu.push({cat:"قسم جديد",items:[]});renderMenuEditor();}
-function delCat(ci){if(!confirm("حذف هذا القسم وكل أصنافه؟"))return;DATA.menu.splice(ci,1);renderMenuEditor();}
+function toggleAvail(btn){
+  const it=itemOf(btn);if(!it)return;
+  it.available=(it.available===false);
+  const av=it.available!==false;
+  btn.className='avail-btn '+(av?'avail-on':'avail-off');
+  btn.textContent=av?'✅':'🚫';
+  refreshHiddenBar();
+}
+function onItemImg(inp){
+  const f=inp.files[0];if(!f)return;
+  const row=inp.closest('.item-block'),it=itemOf(inp);if(!it)return;
+  const rd=new FileReader();
+  rd.onload=function(){
+    const img=new Image();
+    img.onload=function(){
+      const c=document.createElement('canvas');const max=500;let w=img.width,h=img.height;
+      if(w>h){if(w>max){h=Math.round(h*max/w);w=max;}}else{if(h>max){w=Math.round(w*max/h);h=max;}}
+      c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);
+      let url;try{url=c.toDataURL('image/jpeg',0.72);}catch(_){url=rd.result;}
+      it.img=url;
+      /* الصورة وحدها تتبدّل — ولا تُعاد بقية الصور معها. */
+      const old=row.querySelector('.ib-thumb');
+      if(old)old.outerHTML=thumbHTML(it);
+      refreshNoImgBar();
+      toast("✅ تم اختيار الصورة — اضغط حفظ المنيو");
+    };
+    img.src=rd.result;
+  };
+  rd.readAsDataURL(f);
+}
+function addItem(btn){
+  const c=catOf(btn);if(!c)return;
+  const it={id:Date.now(),name:"",nameEn:"",desc:"",price:0,img:"",prepTime:20,available:true};
+  c.items.push(it);
+  btn.insertAdjacentHTML('beforebegin',itemRowHTML(it));
+  const card=btn.closest('.card');syncCatCount(card);refreshNoImgBar();
+  const rows=rowsIn(card,'.item-block'),row=rows[rows.length-1];
+  if(row){const n=row.querySelector('.ib-name');if(n)n.focus();}
+}
+function delItem(btn){
+  const c=catOf(btn),i=itemIdx(btn);if(!c||i<0)return;
+  if(!confirm("حذف هذا الصنف؟"))return;
+  c.items.splice(i,1);
+  const row=btn.closest('.item-block'),card=btn.closest('.card');
+  row.remove();syncCatCount(card);
+  refreshHiddenBar();refreshNoImgBar();
+}
+function addCat(){
+  const c={cat:"قسم جديد",items:[]};
+  DATA.menu.push(c);
+  document.getElementById('menuEditor').insertAdjacentHTML('beforeend',catCardHTML(c));
+  try{applyFold();}catch(_){}
+}
+function delCat(btn){
+  const i=catIdx(btn);if(i<0)return;
+  if(!confirm("حذف هذا القسم وكل أصنافه؟"))return;
+  DATA.menu.splice(i,1);
+  btn.closest('.card').remove();
+  try{applyFold();}catch(_){}
+  refreshHiddenBar();refreshNoImgBar();
+}
 function saveMenu(){
   delete DATA.settings.openTime; delete DATA.settings.closeTime;
   fetch('/api/menu',{method:'POST',headers:{'Content-Type':'application/json','x-admin-key':KEY},body:JSON.stringify({menu:DATA.menu,settings:DATA.settings})})
@@ -2261,11 +2367,11 @@ function applyNewItems(){
 
 /* ===== محرّر خيارات الصنف ===== */
 let optCtx=null;
-function editOpts(ci,ii){optCtx={ci,ii};const it=DATA.menu[ci].items[ii];if(!it.options)it.options=[];
+function editOpts(el){const ci=catIdx(el),ii=itemIdx(el);if(ci<0||ii<0)return;optCtx={ci,ii};const it=DATA.menu[ci].items[ii];if(!it.options)it.options=[];
   // توحيد صيغة الاختيارات لتدعم السعر
   it.options.forEach(g=>{g.choices=(g.choices||[]).map(c=>typeof c==='string'?{name:c,price:0}:{name:c.name||'',price:Number(c.price)||0});});
   renderOptEditor();document.getElementById('optEditModal').classList.add('open');}
-function closeOptEdit(){document.getElementById('optEditModal').classList.remove('open');optCtx=null;renderMenuEditor();}
+function closeOptEdit(){document.getElementById('optEditModal').classList.remove('open');optCtx=null;}
 function renderOptEditor(){
   const it=DATA.menu[optCtx.ci].items[optCtx.ii];const ci=optCtx.ci,ii=optCtx.ii;
   document.getElementById('optEditTitle').textContent=it.name;
