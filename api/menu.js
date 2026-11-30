@@ -179,6 +179,39 @@ return new Promise(r=>{let d="";req.on("data",c=>d+=c);req.on("end",()=>{try{r(J
 }
 function isAdmin(req){const k=(req.query&&req.query.key)||req.headers["x-admin-key"];return process.env.ADMIN_PASSWORD&&k===process.env.ADMIN_PASSWORD;}
 
+/* ===== مسح النسخة المخزّنة بعد الحفظ =====
+   المنيو يُخزَّن على شبكة Vercel دقيقتين (و`/menu` عشر دقائق)، فتعديلٌ يُحفظ
+   الآن كان يظهر للزبون بعد انتهاء المدة لا قبلها. وهنا يُطلب حذف ما يحمل
+   الوسم فور الحفظ، فتُبنى النسخة التالية من جديد لأول زائر.
+   و«delete» لا «invalidate»: الثانية تقدّم النسخة القديمة مرة أخيرة ثم
+   تُحدِّث، وهذا الموقع طلباته قليلة فتلك «المرة الأخيرة» قد تتأخر ساعات.
+   وغياب المفتاح لا يكسر الحفظ — يُحفظ ويُقال إن المسح لم يتم. */
+const MENU_CACHE_TAG = "menu";
+const VERCEL_PROJECT_ID = "prj_UHs7wdA08iv15ikM9eJzAV1Zd9it";
+const VERCEL_TEAM_ID = "team_E7XpWndciN0O0xl5MO7rrKyE";
+
+async function purgeMenuCache(){
+  const token = process.env.VERCEL_PURGE_TOKEN;
+  if (!token) return { purged:false, reason:"no_token" };
+  const url = "https://api.vercel.com/v1/edge-cache/dangerously-delete-by-tags"
+    + "?projectIdOrName=" + encodeURIComponent(VERCEL_PROJECT_ID)
+    + "&teamId=" + encodeURIComponent(VERCEL_TEAM_ID);
+  const ctrl = new AbortController();
+  const timer = setTimeout(()=>ctrl.abort(), 4000);   // الحفظ لا ينتظر أكثر من ذلك
+  try{
+    const r = await fetch(url,{
+      method:"POST",
+      headers:{ "Authorization":"Bearer "+token, "Content-Type":"application/json" },
+      body: JSON.stringify({ tags:[MENU_CACHE_TAG], target:"production" }),
+      signal: ctrl.signal,
+    });
+    if (r.ok) return { purged:true };
+    return { purged:false, reason:"http_"+r.status };
+  }catch(e){
+    return { purged:false, reason: e && e.name==="AbortError" ? "timeout" : "network" };
+  }finally{ clearTimeout(timer); }
+}
+
 module.exports = async (req,res)=>{
 res.setHeader("Access-Control-Allow-Origin","*");
 res.setHeader("Access-Control-Allow-Methods","GET, POST, OPTIONS");
@@ -276,39 +309,6 @@ else {
 }
 return res.status(200).json(data);
 }
-/* ===== مسح النسخة المخزّنة بعد الحفظ =====
-   المنيو يُخزَّن على شبكة Vercel دقيقتين (و`/menu` عشر دقائق)، فتعديلٌ يُحفظ
-   الآن كان يظهر للزبون بعد انتهاء المدة لا قبلها. وهنا يُطلب حذف ما يحمل
-   الوسم فور الحفظ، فتُبنى النسخة التالية من جديد لأول زائر.
-   و«delete» لا «invalidate»: الثانية تقدّم النسخة القديمة مرة أخيرة ثم
-   تُحدِّث، وهذا الموقع طلباته قليلة فتلك «المرة الأخيرة» قد تتأخر ساعات.
-   وغياب المفتاح لا يكسر الحفظ — يُحفظ ويُقال إن المسح لم يتم. */
-const MENU_CACHE_TAG = "menu";
-const VERCEL_PROJECT_ID = "prj_UHs7wdA08iv15ikM9eJzAV1Zd9it";
-const VERCEL_TEAM_ID = "team_E7XpWndciN0O0xl5MO7rrKyE";
-
-async function purgeMenuCache(){
-  const token = process.env.VERCEL_PURGE_TOKEN;
-  if (!token) return { purged:false, reason:"no_token" };
-  const url = "https://api.vercel.com/v1/edge-cache/dangerously-delete-by-tags"
-    + "?projectIdOrName=" + encodeURIComponent(VERCEL_PROJECT_ID)
-    + "&teamId=" + encodeURIComponent(VERCEL_TEAM_ID);
-  const ctrl = new AbortController();
-  const timer = setTimeout(()=>ctrl.abort(), 4000);   // الحفظ لا ينتظر أكثر من ذلك
-  try{
-    const r = await fetch(url,{
-      method:"POST",
-      headers:{ "Authorization":"Bearer "+token, "Content-Type":"application/json" },
-      body: JSON.stringify({ tags:[MENU_CACHE_TAG], target:"production" }),
-      signal: ctrl.signal,
-    });
-    if (r.ok) return { purged:true };
-    return { purged:false, reason:"http_"+r.status };
-  }catch(e){
-    return { purged:false, reason: e && e.name==="AbortError" ? "timeout" : "network" };
-  }finally{ clearTimeout(timer); }
-}
-
 if(req.method==="POST"){
 if(!isAdmin(req))return res.status(401).json({error:"unauthorized"});
 const b=await readBody(req);
