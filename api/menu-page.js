@@ -200,6 +200,7 @@ module.exports = async (req, res) => {
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     // كاش على شبكة Vercel: الزاحف والزبون بياخدوا نسخة جاهزة بدون تشغيل الدالة كل مرة
     res.setHeader("Cache-Control", "public, s-maxage=600, stale-while-revalidate=3600");
+    res.setHeader("Vercel-Cache-Tag", "menu");   // يُمسح مع المنيو عند الحفظ
     res.statusCode = 200;
     return res.end(render(data, { site, lang }));
   } catch (e) {

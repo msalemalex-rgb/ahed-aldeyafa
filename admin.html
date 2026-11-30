@@ -2100,7 +2100,14 @@ function delCat(btn){
 function saveMenu(){
   delete DATA.settings.openTime; delete DATA.settings.closeTime;
   fetch('/api/menu',{method:'POST',headers:{'Content-Type':'application/json','x-admin-key':KEY},body:JSON.stringify({menu:DATA.menu,settings:DATA.settings})})
-    .then(r=>r.json()).then(d=>{toast(d.ok?"✅ تم حفظ المنيو":"❌ فشل الحفظ");}).catch(()=>toast("❌ خطأ في الاتصال"));
+    .then(r=>r.json()).then(d=>{
+      if(!d.ok){toast("❌ فشل الحفظ");return;}
+      /* المسح يخص الزبون لا الأدمن: اللوحة تتخطى الكاش دائمًا، فلو تعذّر المسح
+         يُقال إن الظهور سيتأخر بدل ترك الأمر مجهولًا. */
+      const c=d.cache||{};
+      toast(c.purged ? "✅ تم حفظ المنيو — ظهر للزبائن حالاً"
+                     : "✅ تم حفظ المنيو — هيظهر للزبائن خلال دقيقتين");
+    }).catch(()=>toast("❌ خطأ في الاتصال"));
 }
 
 /* ===== المناطق ===== */
