@@ -1713,6 +1713,17 @@ async function submitCheckout(){
     note:(document.getElementById('coNote').value||'').trim().slice(0,300),scheduledFor:schedFor,
     lines:lines,itemsSubtotal:itemsSub,discountPct:discPct
   };
+  /* عميل سجّل بياناته = Lead. يُرسل هنا بعد اجتياز التحقق وقبل نتيجة الدفع،
+     ليشمل من أدخل بياناته ثم تعثّر دفعه أو تراجع. ويُرسل مرة واحدة لكل رقم
+     في الجلسة حتى لا تتكرّر المحاولات. */
+  try{
+    const leadKey='ahd_lead_'+String(phone).replace(/\D/g,'');
+    if(!sessionStorage.getItem(leadKey)){
+      sessionStorage.setItem(leadKey,'1');
+      fbTrack('Lead',{content_category:'order',value:Number(grand.toFixed(3)),currency:'KWD'});
+      gaTrack('generate_lead',{currency:'KWD',value:Number(grand.toFixed(3)),lead_source:'order'});
+    }
+  }catch(_){}
   const remember=(ref,no)=>{
     try{if(no)sessionStorage.setItem('lastOrderNo',no);}catch(_){}
     try{sessionStorage.setItem('lastSched',schedFor||'');}catch(_){}
@@ -1782,6 +1793,7 @@ function submitCatering(e){
   try{fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'reservation',name:n,phone:p,type:t,count:c,date:catDate.value||"",notes:notes})});}catch(_){}
   fbTrack('Lead',{content_category:'catering',content_name:t});
   gaTrack('generate_lead',{currency:'KWD',lead_source:'catering',lead_type:t});
+  /* نفس الحدث للمسارين: الفرق في content_category — catering أو order. */
   window.open(`https://wa.me/${CONFIG.whatsapp}?text=${msg}`,'_blank');return false;
 }
 function showToast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('show');window._toastAt=Date.now();clearTimeout(window._tt);window._tt=setTimeout(()=>e.classList.remove('show'),2200)}
