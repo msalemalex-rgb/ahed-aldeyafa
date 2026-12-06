@@ -38,12 +38,15 @@ n.queue=[];t=b.createElement(e);t.async=!0;
 t.src=v;s=b.getElementsByTagName(e)[0];
 s.parentNode.insertBefore(t,s)}(window, document,'script',
 'https://connect.facebook.net/en_US/fbevents.js');
-fbq('init', '2260718927994526');
+// 1849161062727719 هو البكسل المربوط بحساب الإعلانات Ahed Aldeyafa Restaurant
+// (956064087453823). البكسل السابق 2260718927994526 لم يكن ضمن محفظة الأعمال،
+// فكانت الحملات تُحسَّن على مصدر بيانات لا يصله أي حدث من الموقع إطلاقًا.
+fbq('init', '1849161062727719');
 fbq('track', 'PageView');
 }
 </script>
 <noscript><img height="1" width="1" style="display:none"
-src="https://www.facebook.com/tr?id=2260718927994526&ev=PageView&noscript=1"
+src="https://www.facebook.com/tr?id=1849161062727719&ev=PageView&noscript=1"
 /></noscript>
 <!-- End Meta Pixel -->
 <title>مطعم عهد الضيافة | مجبوس وبرياني ومطبق كويتي بحولي - طلب أونلاين وتوصيل</title>
@@ -1016,6 +1019,9 @@ function trk(type,src){
   }catch(_){}
 }
 function fbTrack(ev,params){if(window.AHD_TEST)return;try{if(typeof fbq==='function'){params?fbq('track',ev,params):fbq('track',ev);}}catch(_){}}
+/* يرسل الحدث نفسه إلى Google Analytics 4. كان الموقع يرسل purchase وحده، فلم يكن
+   القُمع ظاهرًا: لا يُعرف أين يتوقّف الزائر بين عرض الصنف والإضافة والدفع. */
+function gaTrack(ev,params){if(window.AHD_TEST)return;try{if(typeof gtag==='function')gtag('event',ev,params||{});}catch(_){}}
 function trackVisit(){
   try{
     trk('view');
@@ -1034,6 +1040,7 @@ function addLine(it,opts){
   trk('add_to_cart');
   try{if(!sessionStorage.getItem('trk_c')){sessionStorage.setItem('trk_c','1');trk('cart_start');}}catch(_){}
   fbTrack('AddToCart',{content_name:it.name,content_ids:[String(it.id)],content_type:'product',value:(Number(it.price)||0)+opts.reduce((s,o)=>s+(Number(o.price)||0),0),currency:'KWD'});
+  gaTrack('add_to_cart',{currency:'KWD',value:(Number(it.price)||0)+opts.reduce((s,o)=>s+(Number(o.price)||0),0),items:[{item_id:String(it.id),item_name:it.name,price:Number(it.price)||0,quantity:1}]});
 }
 function lineUnit(l){return l.base+l.opts.reduce((s,o)=>s+(Number(o.price)||0),0);}
 function lineOptsText(l){return l.opts.length?l.opts.map(o=>((LANG==='en'&&o.choiceEn)?o.choiceEn:o.choice)).join('، '):'';}
@@ -1050,6 +1057,7 @@ function changeQty(key,d){const l=cart.find(x=>x.key===key);if(!l)return;l.qty+=
 function openOptions(it){
   optItem=it;
   try{fbTrack('ViewContent',{content_name:it.name,content_ids:[String(it.id)],content_type:'product',value:Number(it.price)||0,currency:'KWD'});}catch(_){}
+  try{gaTrack('view_item',{currency:'KWD',value:Number(it.price)||0,items:[{item_id:String(it.id),item_name:it.name,price:Number(it.price)||0}]});}catch(_){}
   document.getElementById('optTitle').textContent=itName(it);
   document.getElementById('optBody').innerHTML=(it.options||[]).map((g,gi)=>{
     const choices=(g.choices||[]).map((c,ci)=>{const cc=normChoice(c);const extra=cc.price>0?(' <span style="color:var(--muted);font-size:12px">(+'+cc.price.toFixed(3)+')</span>'):'';
@@ -1143,7 +1151,7 @@ function openCart(){clearBadFields();initFieldGuard();warmPay();
     document.body.style.width='100%';
     document.body.style.overflow='hidden';
   }catch(_){}
-  if(cart.length){const now=Date.now();if(!window._lastIC||now-window._lastIC>60000){window._lastIC=now;trk('checkout');fbTrack('InitiateCheckout',{value:Number(total().toFixed(3)),currency:'KWD',num_items:cart.reduce((s2,l)=>s2+l.qty,0)});}}
+  if(cart.length){const now=Date.now();if(!window._lastIC||now-window._lastIC>60000){window._lastIC=now;trk('checkout');fbTrack('InitiateCheckout',{value:Number(total().toFixed(3)),currency:'KWD',num_items:cart.reduce((s2,l)=>s2+l.qty,0)});gaTrack('begin_checkout',{currency:'KWD',value:Number(total().toFixed(3)),items:cart.map(l=>({item_id:String(l.id),item_name:l.name,price:Number(l.price)||0,quantity:l.qty}))});}}
   try{updateCoTotals();}catch(_){}
 }
 function closeCart(){
@@ -1773,6 +1781,7 @@ function submitCatering(e){
   let msg=`🍲 *طلب حجز مناسبة - عهد الضيافة*%0A%0Aالاسم: ${n}%0Aالهاتف: ${p}%0Aالمناسبة: ${t}%0Aعدد الأشخاص: ${c}%0Aالتاريخ: ${d}%0Aتفاصيل: ${notes}%0A%0A(أرغب بتأكيد الحجز ومعرفة العربون)`;
   try{fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'reservation',name:n,phone:p,type:t,count:c,date:catDate.value||"",notes:notes})});}catch(_){}
   fbTrack('Lead',{content_category:'catering',content_name:t});
+  gaTrack('generate_lead',{currency:'KWD',lead_source:'catering',lead_type:t});
   window.open(`https://wa.me/${CONFIG.whatsapp}?text=${msg}`,'_blank');return false;
 }
 function showToast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('show');window._toastAt=Date.now();clearTimeout(window._tt);window._tt=setTimeout(()=>e.classList.remove('show'),2200)}
