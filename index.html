@@ -993,7 +993,16 @@ function normChoice(c){return (typeof c==='string')?{name:c,nameEn:'',price:0}:{
 /* اسم الاختيار حسب اللغة المعروضة */
 function chName(cc){return (LANG==='en'&&cc&&cc.nameEn)?cc.nameEn:(cc?(cc.name||''):'');}
 /* ===== تتبّع الإحصائيات ===== */
+/* المصدر يُحتسب مرة واحدة عند أول دخول ثم يُحفظ للجلسة كاملها.
+   وبدونه كان العنوان يُقرأ في كل نداء، فيضيع وسم الحملة بمجرد تنقّل الزائر
+   داخل الموقع، فتُنسب إضافته للسلة ودفعُه إلى «مباشر» بدل الإعلان الذي جاء منه. */
 function trafficSrc(){
+  try{const s=sessionStorage.getItem('ahd_src');if(s)return s;}catch(_){}
+  const s=computeSrc();
+  try{sessionStorage.setItem('ahd_src',s);}catch(_){}
+  return s;
+}
+function computeSrc(){
   try{
     const p=new URLSearchParams(location.search);const utm=(p.get('utm_source')||'').toLowerCase().replace(/[^a-z0-9_]/g,'');
     if(utm)return utm.slice(0,20);
@@ -1013,7 +1022,9 @@ function trafficSrc(){
 function trk(type,src){
   if(window.AHD_TEST)return;
   try{
-    const body=JSON.stringify(src?{type:type,src:src}:{type:type});
+    /* المصدر يُرسل مع كل خطوة لا مع الزيارة وحدها، ليُبنى قُمع مستقل لكل
+       إعلان: كم زار، كم أضاف، كم بدأ الدفع، كم أتمّ الطلب. */
+    const body=JSON.stringify({type:type,src:src||trafficSrc()});
     if(navigator.sendBeacon){navigator.sendBeacon('/api/stats',new Blob([body],{type:'application/json'}));}
     else{fetch('/api/stats',{method:'POST',headers:{'Content-Type':'application/json'},body:body,keepalive:true});}
   }catch(_){}
@@ -1166,7 +1177,7 @@ function closeCart(){
 function toggleNav(){document.getElementById('navLinks').classList.toggle('open')}
 function closeNav(){document.getElementById('navLinks').classList.remove('open')}
 function orderItemsText(a){return a.map(l=>{const o=lineOptsText(l);return l.name+' ×'+l.qty+(o?(' ('+o+')'):'')+(l.note?(' 📝'+l.note):'');}).join("، ");}
-function saveOrder(channel){const a=cartArray();if(!a.length)return;try{fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:orderItemsText(a),total:Number(total().toFixed(3)),channel:channel})});}catch(_){}}
+function saveOrder(channel){const a=cartArray();if(!a.length)return;try{fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:orderItemsText(a),total:Number(total().toFixed(3)),channel:channel,src:trafficSrc()})});}catch(_){}}
 function checkoutWhatsApp(){
   const arr=cartArray();if(!arr.length){showToast(T('t.empty'));return;}
   let msg="🍽️ *طلب جديد من موقع عهد الضيافة*%0A%0A";
@@ -1711,7 +1722,10 @@ async function submitCheckout(){
     items:orderItemsText(arr),total:grand,
     name:name,phone:phone,deliveryType:coDType,area:area,address:address,addr:addrObj,deliveryFee:fee,deliveryTime:dtime,mapUrl:coMapUrl,
     note:(document.getElementById('coNote').value||'').trim().slice(0,300),scheduledFor:schedFor,
-    lines:lines,itemsSubtotal:itemsSub,discountPct:discPct
+    lines:lines,itemsSubtotal:itemsSub,discountPct:discPct,
+    /* مصدر الزيارة يُحفظ مع الطلب نفسه: بدونه يُعرف عدد الزيارات لكل إعلان
+       ولا يُعرف كم أنفق زوّاره فعلًا، وهو الرقم الذي يحكم على الحملة. */
+    src:trafficSrc()
   };
   /* عميل سجّل بياناته = Lead. يُرسل هنا بعد اجتياز التحقق وقبل نتيجة الدفع،
      ليشمل من أدخل بياناته ثم تعثّر دفعه أو تراجع. ويُرسل مرة واحدة لكل رقم

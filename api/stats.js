@@ -48,13 +48,22 @@ module.exports = async (req, res) => {
         await cmd(["INCR", `stats:${k}:${ds}`]);
         await cmd(["EXPIRE", `stats:${k}:${ds}`, "8640000"]);
       }
-      if (t === "visit" && b.src) {
-        const src = String(b.src).toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20);
-        if (src) {
-          await cmd(["INCR", `stats:src:${src}`]);              // الإجمالي التراكمي (للتوافق مع القديم)
-          await cmd(["INCR", `stats:srcd:${ds}:${src}`]);        // ونسخة لكل يوم كي تُقرأ حسب المدى
-          await cmd(["EXPIRE", `stats:srcd:${ds}:${src}`, "34560000"]);
-        }
+      const src = String(b.src || "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20);
+      if (t === "visit" && src) {
+        await cmd(["INCR", `stats:src:${src}`]);              // الإجمالي التراكمي (للتوافق مع القديم)
+        await cmd(["INCR", `stats:srcd:${ds}:${src}`]);        // ونسخة لكل يوم كي تُقرأ حسب المدى
+        await cmd(["EXPIRE", `stats:srcd:${ds}:${src}`, "34560000"]);
+      }
+      /**
+       * قُمع مستقل لكل مصدر.
+       *
+       * كان المصدر يُسجَّل عند الزيارة وحدها، فيُعرف كم زائرًا جاء من كل إعلان
+       * ولا يُعرف ماذا فعل بعد ذلك. وبهذا المفتاح تُقرأ كل خطوة منسوبة لمصدرها،
+       * فيظهر الإعلان الذي يجلب زيارات لا تشتري من الإعلان الذي يجلب طلبات.
+       */
+      if (k && src) {
+        await cmd(["INCR", `stats:sf:${ds}:${src}:${k}`]);
+        await cmd(["EXPIRE", `stats:sf:${ds}:${src}:${k}`, "34560000"]);
       }
       return res.status(200).json({ ok: true });
     } catch (_) { return res.status(200).json({ ok: false }); }
@@ -156,10 +165,49 @@ module.exports = async (req, res) => {
       }
     } catch (_) {}
 
+    /**
+     * قُمع كل مصدر على حدة: زيارة ← مشاهدة ← إضافة للسلة ← بدء دفع.
+     * يُقرأ من مفاتيح stats:sf التي بدأ تسجيلها مع هذا التعديل، فالفترات
+     * السابقة له تظهر فارغة وهذا متوقَّع.
+     */
+    let srcFunnel = {};
+    try {
+      const fkeys = await cmd(["KEYS", "stats:sf:*"]);
+      const want = new Set(spanDates);
+      const mine = (fkeys || []).filter((k) => {
+        const p = String(k).split(":");           // stats:sf:YYYYMMDD:src:step
+        return p.length >= 5 && want.has(p[2]);
+      });
+      if (mine.length) {
+        const vals = await mget(mine);
+        mine.forEach((k, i) => {
+          const p = String(k).split(":");
+          const src = p[3], step = p[4];
+          if (!srcFunnel[src]) srcFunnel[src] = { visit: 0, pv: 0, atc: 0, atcu: 0, co: 0 };
+          if (step in srcFunnel[src]) srcFunnel[src][step] += Number(vals[i]) || 0;
+        });
+      }
+    } catch (_) {}
+
+    /**
+     * الطلبات والإيراد منسوبين لمصدرهما — وهو الرقم الذي يحكم على أي إعلان.
+     * الطلبات الأقدم من هذا التعديل لا تحمل مصدرًا، فتُجمع تحت «غير معروف»
+     * بدل أن تُنسب خطأً إلى مصدر بعينه.
+     */
+    const srcOrders = {};
+    for (const o of orders) {
+      if (!winSet.has(kwDateFromISO(o.createdAt))) continue;
+      const nm = String(o.src || "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20) || "unknown";
+      if (!srcOrders[nm]) srcOrders[nm] = { orders: 0, paid: 0, revenue: 0 };
+      srcOrders[nm].orders++;
+      if (PAID.includes(o.status || "new")) { srcOrders[nm].paid++; srcOrders[nm].revenue += Number(o.total) || 0; }
+    }
+    for (const k2 of Object.keys(srcOrders)) srcOrders[k2].revenue = Math.round(srcOrders[k2].revenue * 1000) / 1000;
+
     return res.status(200).json({
       range: meta.range || 0, mode: meta.mode, from: meta.from || "", to: meta.to || "", bucket: bucketDays, days: daysN,
       orders: { total: ordersInWin, paidCount, revenue: Math.round(revenue * 1000) / 1000, revToday: Math.round(revToday * 1000) / 1000, counts, topItems },
-      traffic: { visits: winVisits, pv: winPv, atc: winAtc, atcu: winAtcu, co: winCo, todayVisits: visitRaw[visitRaw.length - 1] || 0, visitsTotal, pvTotal, chartLabels, chartVisits, chartPv, sourcesAllTime, sources },
+      traffic: { visits: winVisits, pv: winPv, atc: winAtc, atcu: winAtcu, co: winCo, todayVisits: visitRaw[visitRaw.length - 1] || 0, visitsTotal, pvTotal, chartLabels, chartVisits, chartPv, sourcesAllTime, sources, srcFunnel, srcOrders },
     });
   } catch (e) { return res.status(500).json({ error: e.message }); }
 };

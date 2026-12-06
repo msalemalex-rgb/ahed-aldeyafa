@@ -183,6 +183,8 @@ module.exports = async (req, res) => {
         lines,
         itemsSubtotal: sub,
         discountPct: dpct,
+        // مصدر الزيارة التي انتهت بهذا الطلب — به وحده يُنسب الإيراد إلى إعلانه.
+        src: String(b.src || "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20),
         // KNET: "pending" حتى نجاح الدفع | واتساب: "awaiting" (بانتظار تأكيد الأدمن) | غيرهم: "new"
         status: (b.channel === "knet") ? "pending" : (b.channel === "whatsapp") ? "awaiting" : "new",
       });
