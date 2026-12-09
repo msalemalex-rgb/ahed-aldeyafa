@@ -166,6 +166,27 @@ header.scrolled{background:var(--maroon-dark);box-shadow:0 6px 24px rgba(0,0,0,.
 .feature-bar .f{display:flex;align-items:center;gap:11px;font-family:'Cairo';font-weight:700;font-size:15px}
 .feature-bar .f .ic{font-size:24px}
 .menu-tabs{display:none}
+/* شريط «لكم شخص؟» وشرائح الفلترة */
+#serveStrip{margin:4px 0 16px}
+#serveStrip .ss-q{font-family:'Aref Ruqaa';font-size:21px;color:var(--maroon);text-align:center;margin-bottom:10px}
+#serveStrip .ss-row{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:760px){#serveStrip .ss-row{grid-template-columns:repeat(4,1fr)}}
+.ss-btn{background:#fff;border:1.5px solid var(--gold);border-radius:14px;padding:14px 10px;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;gap:4px;transition:.2s;box-shadow:0 4px 14px rgba(110,20,35,.07)}
+.ss-btn:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(110,20,35,.14)}
+.ss-btn.on{background:var(--maroon);border-color:var(--maroon)}
+.ss-btn .ss-t{font-family:'Cairo';font-weight:800;font-size:15px;color:var(--maroon)}
+.ss-btn.on .ss-t{color:var(--gold-light)}
+.ss-btn .ss-n{font-family:'Cairo';font-size:12px;font-weight:700;color:var(--muted)}
+.ss-btn.on .ss-n{color:var(--gold)}
+#ipChips{padding:10px 4px 2px;display:flex;flex-direction:column;gap:8px}
+#ipChips .chip-row{display:flex;gap:7px;overflow-x:auto;padding-bottom:3px;-webkit-overflow-scrolling:touch}
+#ipChips .chip-row::-webkit-scrollbar{display:none}
+#ipChips .chip{flex:0 0 auto;background:#fff;border:1.5px solid var(--line);border-radius:50px;padding:7px 14px;
+  font-family:'Cairo';font-weight:700;font-size:13px;color:var(--maroon);cursor:pointer;white-space:nowrap;transition:.18s}
+#ipChips .chip.on{background:var(--maroon);color:var(--gold-light);border-color:var(--maroon)}
+.card .serves{display:inline-block;background:rgba(200,150,47,.18);color:var(--maroon-dark);font-family:'Cairo';
+  font-weight:800;font-size:11.5px;padding:3px 9px;border-radius:50px;margin-bottom:5px}
 .cat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:6px}
 @media(min-width:760px){.cat-grid{grid-template-columns:repeat(3,1fr);gap:18px}}
 .cat-card{position:relative;border-radius:16px;overflow:hidden;cursor:pointer;border:1px solid rgba(200,150,47,.5);box-shadow:0 8px 22px rgba(110,20,35,.10);transition:transform .25s,box-shadow .25s;background:#f3ece1;aspect-ratio:4/3}
@@ -548,6 +569,7 @@ footer .eyebrow,footer .ornament{color:var(--gold-light)}
 <section class="section pattern" id="menu"><div class="container">
   <div style="text-align:center"><span class="eyebrow" data-i18n="menu.eyebrow">قائمة الطعام</span><h2 class="section-title" data-i18n="menu.title">اختر طبقك المفضّل</h2><div class="ornament">❖</div><p class="section-sub" data-i18n="menu.sub">أطباق كويتية أصيلة تُعدّ طازجة كل يوم</p></div>
   <div class="menu-tabs" id="menuTabs"></div>
+  <div id="serveStrip"></div>
   <div class="cat-grid" id="catGrid"></div>
   <div class="menu-grid" id="menuGrid" style="display:none"></div>
 </div></section>
@@ -703,7 +725,7 @@ footer .eyebrow,footer .ornament{color:var(--gold-light)}
       <button id="vwList" onclick="setView('list')" title="قائمة">☰</button>
     </div>
   </div>
-  <div id="ipBody"><div class="menu-grid" id="ipGrid"></div></div>
+  <div id="ipBody"><div id="ipChips" style="display:none"></div><div class="menu-grid" id="ipGrid"></div></div>
 </div>
 <div id="catOverlay">
   <div class="co-head"><h3 data-i18n="cat.title">المناسبات والديوانيات</h3><button class="co-close" onclick="closeCateringTab()">×</button></div>
@@ -820,6 +842,69 @@ function CUR(){return LANG==='en'?'KWD':CONFIG.currency;}
 function itName(it){return (LANG==='en'&&it&&it.nameEn)?it.nameEn:(it?(it.name||''):'');}
 function itemSub(it){if(!it)return '';if(LANG==='en')return it.descEn||'';return it.desc||'';}
 function catName(c){return (LANG==='en'&&c&&c.catEn)?c.catEn:(c?(c.cat||''):'');}
+
+/* ===== إعادة ترتيب الرفّ =====
+   القائمة كانت تبدأ بالأصناف الفردية ثم 21 صنف إضافات و14 عصيراً، والصواني
+   تأتي في القسم التاسع والقوزي في السابع عشر بعد 111 صنفاً. فالزائر يرى أرخص
+   ما في المطعم أولاً وينصرف قبل أن يعرف أن هناك صواني وقوزياً.
+   والترتيب هنا بعدد الأشخاص لا بنوع اللحم، فيُعرض كل بروتين على من يطلب
+   لعدد معيّن بدل أن يتنافس كل قسم على وصول الزائر إليه. */
+const SHELF={
+  /* أصناف رفّ «الأكثر طلباً» — تُطابق بالاسم، وتخلط البروتينات قصداً */
+  top:['قوزي استرالي كامل','نصف قوزي استرالي',
+       'صينية لحم استرالي  استيل تكفي عشر اشخاص',
+       'صينية استيل مجبوس دجاج تكفي عشر اشخاص',
+       'ربع قوزي استرالي يد و جنب'],
+  serveWords:[['شخصين',2],['شخصان',2],['ثلاث',3],['ثلاثة',3],['اربع',4],['أربع',4],
+              ['خمس',5],['خمسة',5],['ست',6],['سبع',7],['سبعة',7],['عشر',10],['عشرة',10]],
+  qoziServes:[['كامل',35],['نصف',20],['ربع',10]]
+};
+const isTrayCat=c=>/صوان|صينية|قوزي/.test((c&&c.cat)||'');
+const isExtraCat=c=>/إضاف|اضاف|عصائر|مشروب/.test((c&&c.cat)||'');
+function trayGroup(cat){
+  const s=String(cat||'');
+  if(/قوزي/.test(s))return 'qozi';
+  if(/روبيان|مموش|مربين/.test(s))return 'sea';
+  if(/سيباس|زبيدي|مطبق|سمك/.test(s))return 'fish';
+  if(/دجاج/.test(s))return 'chicken';
+  return 'meat';
+}
+const GRP_AR={qozi:'قوزي',meat:'لحم',chicken:'دجاج',fish:'سمك ومطبق',sea:'روبيان'};
+function parseServes(it,cat){
+  const n=String((it&&it.name)||'');
+  if(/قوزي/.test(n)||/قوزي/.test(String(cat||''))){
+    for(const [w,v] of SHELF.qoziServes)if(n.indexOf(w)>=0)return v;
+    return 10;
+  }
+  const m=n.match(/تكفي\s*([^\s]+)/);
+  if(m){for(const [w,v] of SHELF.serveWords)if(m[1].indexOf(w)>=0)return v;}
+  for(const [w,v] of SHELF.serveWords)if(n.indexOf('تكفي '+w)>=0)return v;
+  return 0;
+}
+/* يبني قائمة معروضة جديدة من قائمة الإدارة دون تعديلها */
+function reshapeMenu(src){
+  const trays=[],singles=[],extras=[];
+  (src||[]).forEach(c=>{
+    if(isTrayCat(c))trays.push(c);
+    else if(isExtraCat(c))extras.push(c);
+    else singles.push(c);
+  });
+  const trayItems=[];
+  trays.forEach(c=>{
+    (c.items||[]).forEach(it=>{
+      trayItems.push(Object.assign({},it,{_grp:trayGroup(c.cat),_serves:parseServes(it,c.cat),_src:c.cat}));
+    });
+  });
+  trayItems.sort((a,b)=>(a._serves-b._serves)||(Number(a.price)-Number(b.price)));
+  const byName={};trayItems.forEach(it=>{byName[String(it.name||'').trim()]=it;});
+  const topItems=SHELF.top.map(n=>byName[n.trim()]).filter(Boolean);
+  const out=[];
+  if(topItems.length)out.push({cat:'الأكثر طلباً',catEn:'Most ordered',items:topItems,_shelf:'top'});
+  if(trayItems.length)out.push({cat:'الصواني والعزائم',catEn:'Trays & gatherings',items:trayItems,_shelf:'trays'});
+  singles.forEach(c=>out.push(c));
+  extras.forEach(c=>out.push(c));
+  return out;
+}
 function lineName(l){const it=findItem(l.id);return it?itName(it):(l.name||'');}
 function editLineNote(k){
   const l=cart.find(x=>x.key===k);if(!l)return;
@@ -872,6 +957,13 @@ function catImage(c){
 }
 function renderMenu(){
   const cg=document.getElementById('catGrid');cg.innerHTML='';
+  renderServeStrip();
+  /* كارت العزائم أولاً — كان يُضاف آخر كارت بعد كل الأقسام، وهو أهم باب دخول */
+  {
+    const d=document.createElement('div');d.className='cat-card';d.onclick=()=>openCateringTab();
+    d.innerHTML='<div class="ph">🎉</div><div class="cc-body"><h3>'+escH(T('cat.title'))+'</h3><div class="cc-n">'+T('cat.eyebrow')+'</div></div>';
+    cg.appendChild(d);
+  }
   MENU.forEach((c,i)=>{
     const n=visItems(c).length;
     if(!n&&CONFIG.hideUnavailable)return;
@@ -881,12 +973,34 @@ function renderMenu(){
       +`<div class="cc-body"><h3>${escH(catName(c))}</h3><div class="cc-n">${T('m.count').replace('{n}',n)}</div></div>`;
     cg.appendChild(d);
   });
-  const d=document.createElement('div');d.className='cat-card';d.onclick=()=>openCateringTab();
-  d.innerHTML='<div class="ph">🎉</div><div class="cc-body"><h3>'+escH(T('cat.title'))+'</h3><div class="cc-n">'+T('cat.eyebrow')+'</div></div>';
-  cg.appendChild(d);
   // شريط تنقل داخل شاشة الأصناف
   const nav=document.getElementById('ipNav');nav.innerHTML='';
   MENU.forEach((c,i)=>{const b=document.createElement('button');b.textContent=catName(c);b.dataset.i=i;b.onclick=()=>openItems(i);nav.appendChild(b);});
+}
+/* ===== شريط «لكم شخص؟» =====
+   الطلب للعزائم يبدأ من عدد الضيوف لا من نوع اللحم، فاختيار العدد يعرض كل
+   البروتينات التي تكفيه في شاشة واحدة بدل تصفّح اثني عشر قسماً. */
+const SERVE_BANDS=[{k:'s2',ar:'شخص أو اثنين',en:'1–2',lo:0,hi:2},
+                   {k:'s5',ar:'3 — 5 أشخاص',en:'3–5',lo:3,hi:5},
+                   {k:'s10',ar:'6 — 10 أشخاص',en:'6–10',lo:6,hi:10},
+                   {k:'sx',ar:'عزيمة أكبر',en:'10+',lo:11,hi:9999}];
+let SERVE_PICK='';
+function trayShelfIndex(){for(let i=0;i<MENU.length;i++)if(MENU[i]._shelf==='trays')return i;return -1;}
+function renderServeStrip(){
+  const host=document.getElementById('serveStrip');if(!host)return;
+  const idx=trayShelfIndex();
+  if(idx<0){host.innerHTML='';return;}
+  host.innerHTML='<div class="ss-q">'+(LANG==='en'?'How many people?':'لكم شخص؟')+'</div><div class="ss-row"></div>';
+  const row=host.querySelector('.ss-row');
+  SERVE_BANDS.forEach(b=>{
+    const n=(MENU[idx].items||[]).filter(it=>it._serves>=b.lo&&it._serves<=b.hi).length;
+    if(!n)return;
+    const btn=document.createElement('button');
+    btn.className='ss-btn'+(SERVE_PICK===b.k?' on':'');
+    btn.innerHTML='<span class="ss-t">'+(LANG==='en'?b.en:b.ar)+'</span><span class="ss-n">'+n+'</span>';
+    btn.onclick=()=>{SERVE_PICK=b.k;openItems(idx);};
+    row.appendChild(btn);
+  });
 }
 function staggerCards(){
   const cards=document.querySelectorAll('#ipGrid .card');
@@ -908,6 +1022,8 @@ function openItems(i,fromEl){
   window._ipCat=i;
   if(fromEl){try{fromEl.classList.add('picked');setTimeout(()=>fromEl.classList.remove('picked'),320);}catch(_){}}
   document.getElementById('ipTitle').textContent=catName(MENU[i]);
+  if(MENU[i]._shelf!=='trays'){GRP_PICK='';SERVE_PICK='';}
+  renderTrayChips(i);
   fillCat(i);applyView();staggerCards();
   document.querySelectorAll('#ipNav button').forEach(b=>b.classList.toggle('active',+b.dataset.i===i));
   centerNavChip();
@@ -981,10 +1097,41 @@ function closeCateringTab(){
   try{const f=document.getElementById('cateringForm'),b=document.getElementById('catFormToggle');if(f&&b){f.classList.add('collapsed');b.innerHTML=T('cat.openForm');}}catch(_){}
 }
 function visItems(c){const a=(c&&c.items)||[];return CONFIG.hideUnavailable?a.filter(function(x){return x.available!==false;}):a;}
+let GRP_PICK='';
+/* شرائح الفلترة داخل قسم الصواني: بروتين + عدد الأشخاص */
+function renderTrayChips(i){
+  const host=document.getElementById('ipChips');if(!host)return;
+  if(MENU[i]._shelf!=='trays'){host.innerHTML='';host.style.display='none';return;}
+  host.style.display='';
+  const items=visItems(MENU[i]);
+  const mk=(lbl,on,fn)=>{const b=document.createElement('button');b.className='chip'+(on?' on':'');b.textContent=lbl;b.onclick=fn;return b;};
+  host.innerHTML='';
+  const r1=document.createElement('div');r1.className='chip-row';
+  r1.appendChild(mk(LANG==='en'?'All':'الكل',!GRP_PICK,()=>{GRP_PICK='';fillCat(i);renderTrayChips(i);}));
+  ['qozi','meat','chicken','fish','sea'].forEach(g=>{
+    const n=items.filter(it=>it._grp===g).length;if(!n)return;
+    r1.appendChild(mk(GRP_AR[g]+' ('+n+')',GRP_PICK===g,()=>{GRP_PICK=g;fillCat(i);renderTrayChips(i);}));
+  });
+  host.appendChild(r1);
+  const r2=document.createElement('div');r2.className='chip-row';
+  r2.appendChild(mk(LANG==='en'?'Any size':'أي عدد',!SERVE_PICK,()=>{SERVE_PICK='';fillCat(i);renderTrayChips(i);}));
+  SERVE_BANDS.forEach(b=>{
+    const n=items.filter(it=>it._serves>=b.lo&&it._serves<=b.hi).length;if(!n)return;
+    r2.appendChild(mk((LANG==='en'?b.en:b.ar)+' ('+n+')',SERVE_PICK===b.k,()=>{SERVE_PICK=b.k;fillCat(i);renderTrayChips(i);}));
+  });
+  host.appendChild(r2);
+}
+function shelfItems(i){
+  let a=visItems(MENU[i]);
+  if(MENU[i]._shelf!=='trays')return a;
+  if(GRP_PICK)a=a.filter(it=>it._grp===GRP_PICK);
+  if(SERVE_PICK){const b=SERVE_BANDS.find(x=>x.k===SERVE_PICK);if(b)a=a.filter(it=>it._serves>=b.lo&&it._serves<=b.hi);}
+  return a;
+}
 function fillCat(i){
   const grid=document.getElementById('ipGrid');grid.innerHTML='';
-  visItems(MENU[i]).forEach(it=>{const un=it.available===false;const d=document.createElement('div');d.className='card'+(un?' unavailable':'');
-    d.innerHTML=`<div class="thumb">${un?('<span class="soldout">'+T('m.soldout')+'</span>'):''}${imgTag(it.img+(it.imgV?('&v='+it.imgV):''))}</div><div class="body"><h3>${itName(it)}</h3><div class="desc">${itemSub(it)}</div><div class="row"><div class="price">${Number(it.price).toFixed(3)} <small>${CUR()}</small></div>${un?('<span class="add-btn" style="background:#ded6c8;color:#5c5346;border:1px solid #bfb4a1;box-shadow:none;cursor:not-allowed;pointer-events:none;font-weight:800">'+T('m.unavail')+'</span>'):`<button class="add-btn" onclick="addItem(${it.id})">${T('m.add')}</button>`}</div></div>`;
+  shelfItems(i).forEach(it=>{const un=it.available===false;const d=document.createElement('div');d.className='card'+(un?' unavailable':'');
+    d.innerHTML=`<div class="thumb">${un?('<span class="soldout">'+T('m.soldout')+'</span>'):''}${imgTag(it.img+(it.imgV?('&v='+it.imgV):''))}</div><div class="body">${it._serves?('<span class="serves">'+(LANG==='en'?('Serves '+it._serves):('تكفي '+it._serves+' '+(it._serves>10?'شخص':'أشخاص')))+'</span>'):''}<h3>${itName(it)}</h3><div class="desc">${itemSub(it)}</div><div class="row"><div class="price">${Number(it.price).toFixed(3)} <small>${CUR()}</small></div>${un?('<span class="add-btn" style="background:#ded6c8;color:#5c5346;border:1px solid #bfb4a1;box-shadow:none;cursor:not-allowed;pointer-events:none;font-weight:800">'+T('m.unavail')+'</span>'):`<button class="add-btn" onclick="addItem(${it.id})">${T('m.add')}</button>`}</div></div>`;
     grid.appendChild(d);});
 }
 function findItem(id){for(const c of MENU)for(const it of (c.items||[]))if(it.id===id)return it;}
@@ -1692,14 +1839,16 @@ async function submitCheckout(){
   if(coDType==='delivery'){
     const a=areaByIndex(coAreaIdx);
     if(!a){focusField(document.getElementById('coAreaSearch'),T('e.area'));return;}
+    /* الحد الأدنى يُفحص بمجرد اختيار المنطقة، قبل العنوان — كان يُفحص في آخر
+       خطوة فيظهر الرفض بعد كتابة الاسم والرقم والعنوان كاملاً، فينصرف العميل. */
+    const min=Number(a.minOrder)||0;
+    if(min>0&&subtotal()<min){focusField(document.getElementById('cartItems'),T('e.min').replace('{area}',a.name).replace('{v}',min.toFixed(3)),true);return;}
     const A=addrParts();
     if(!A.block){focusField(document.getElementById('coBlock'),T('e.block'));return;}
     if(!A.street){focusField(document.getElementById('coStreet'),T('e.street'));return;}
     if(!A.house){focusField(document.getElementById('coHouse'),T('e.house'));return;}
     addrObj=A; address=addrText(A);
     saveAddr(A);
-    const min=Number(a.minOrder)||0;
-    if(min>0&&subtotal()<min){focusField(document.getElementById('cartItems'),T('e.min').replace('{area}',a.name).replace('{v}',min.toFixed(3)),true);return;}
     area=a.name;fee=Number(a.fee)||0;dtime=a.time||"";
   }
   let schedFor='';
@@ -2165,7 +2314,7 @@ function initPaymentStatus(){
    مجهولة فيظهر المطعم "مفتوح" غلط — فالحالة كانت تختلف من زيارة للتانية. */
 const MENU_CACHE_KEY='ahd_menu_v1';
 function applyMenuData(d){
-    if(d.menu&&d.menu.length)MENU=d.menu;
+    if(d.menu&&d.menu.length)MENU=reshapeMenu(d.menu);
     if(d.settings){const s=d.settings;CONFIG.whatsapp=s.whatsapp||CONFIG.whatsapp;if(s.directDiscount!=null)CONFIG.directDiscount=s.directDiscount;if(s.discThreshold!=null)CONFIG.discThreshold=s.discThreshold;if(s.discLow!=null)CONFIG.discLow=s.discLow;if(s.discHigh!=null)CONFIG.discHigh=s.discHigh;if(s.hideUnavailable!=null)CONFIG.hideUnavailable=!!s.hideUnavailable;if(s.currency)CONFIG.currency=s.currency;CONFIG.logo=s.logo||"";CONFIG.areas=Array.isArray(s.areas)?s.areas:[];CONFIG.pickupEnabled=s.pickupEnabled!==false;CONFIG.hours=Array.isArray(s.hours)?s.hours:[];CONFIG._loaded=true;CONFIG.openTime=s.openTime||"";CONFIG.closeTime=s.closeTime||"";}
 }
 function cacheMenuData(d){try{localStorage.setItem(MENU_CACHE_KEY,JSON.stringify(d));}catch(_){}}
