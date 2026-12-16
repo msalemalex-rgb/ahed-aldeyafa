@@ -228,6 +228,15 @@ header.scrolled{background:var(--maroon-dark);box-shadow:0 6px 24px rgba(0,0,0,.
 .shelf-tab.on{background:var(--maroon);color:var(--gold-light);border-color:var(--maroon)}
 .shelf-head .shelf-tab{cursor:default;font-size:16px;padding:11px 24px}
 #trayGrid{margin-top:2px}
+.catering-banner{display:flex;align-items:center;gap:14px;margin-top:18px;cursor:pointer;
+  background:linear-gradient(135deg,var(--maroon),var(--maroon-dark));border:1px solid var(--gold);
+  border-radius:14px;padding:16px 20px;box-shadow:0 8px 22px rgba(110,20,35,.18);transition:.22s}
+.catering-banner:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(110,20,35,.26)}
+.catering-banner .cb-ic{font-size:30px;line-height:1}
+.catering-banner .cb-tx{flex:1;display:flex;flex-direction:column;gap:2px}
+.catering-banner .cb-tx b{font-family:'Aref Ruqaa';font-size:21px;color:var(--gold-light);font-weight:400}
+.catering-banner .cb-tx i{font-family:'Cairo';font-style:normal;font-size:13px;color:rgba(240,214,160,.75);font-weight:600}
+.catering-banner .cb-go{font-family:'Cairo';font-weight:800;font-size:14px;color:var(--gold);white-space:nowrap}
 .cat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:6px}
 @media(min-width:760px){.cat-grid{grid-template-columns:repeat(3,1fr);gap:18px}}
 .cat-card{position:relative;border-radius:16px;overflow:hidden;cursor:pointer;border:1px solid rgba(200,150,47,.5);box-shadow:0 8px 22px rgba(110,20,35,.10);transition:transform .25s,box-shadow .25s;background:#f3ece1;aspect-ratio:4/3}
@@ -612,6 +621,7 @@ footer .eyebrow,footer .ornament{color:var(--gold-light)}
 <section class="section pattern" id="menu"><div class="container">
   <div style="text-align:center"><span class="eyebrow" data-i18n="menu.eyebrow">قائمة الطعام</span><h2 class="section-title" data-i18n="menu.title">اختر طبقك المفضّل</h2><div class="ornament">❖</div><p class="section-sub" data-i18n="menu.sub">أطباق كويتية أصيلة تُعدّ طازجة كل يوم</p></div>
   <div class="menu-tabs" id="menuTabs"></div>
+  <div id="cateringTop"></div>
   <div id="trayTabs" class="shelf-tabs"></div>
   <div class="menu-grid" id="trayGrid"></div>
   <div id="singlesHead" class="shelf-head"></div>
@@ -1105,13 +1115,15 @@ function renderMenu(){
   renderTrays();
   const sh=document.getElementById('singlesHead');
   if(sh)sh.innerHTML='<span class="shelf-tab on">'+(LANG==='en'?'Single meals':'الوجبات الفردية')+'</span>';
-  const cg=document.getElementById('catGrid');cg.innerHTML='';
-  /* كارت العزائم أولاً — كان يُضاف آخر كارت بعد كل الأقسام، وهو أهم باب دخول */
-  {
-    const d=document.createElement('div');d.className='cat-card';d.onclick=()=>openCateringTab();
-    d.innerHTML='<div class="ph">🎉</div><div class="cc-body"><h3>'+escH(T('cat.title'))+'</h3><div class="cc-n">'+T('cat.eyebrow')+'</div></div>';
-    cg.appendChild(d);
+  /* المناسبات ليست وجبة فردية: مكانها فوق مع الصواني، لا تحت عنوان الوجبات */
+  const ct=document.getElementById('cateringTop');
+  if(ct){
+    ct.innerHTML='';
+    const d=document.createElement('div');d.className='catering-banner';d.onclick=()=>openCateringTab();
+    d.innerHTML='<span class="cb-ic">🎉</span><span class="cb-tx"><b>'+escH(T('cat.title'))+'</b><i>'+escH(T('cat.eyebrow'))+'</i></span><span class="cb-go">'+(LANG==='en'?'Open':'افتح')+' ›</span>';
+    ct.appendChild(d);
   }
+  const cg=document.getElementById('catGrid');cg.innerHTML='';
   MENU.forEach((c,i)=>{
     if(c._shelf)return;                     /* الصواني والأكثر طلباً فوق، لا ككروت */
     const n=visItems(c).length;
