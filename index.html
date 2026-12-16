@@ -910,7 +910,7 @@ function trayGroup(cat){
 }
 const GRP_AR={qozi:'قوزي',meat:'لحم',chicken:'دجاج',fish:'سمك ومطبق',sea:'روبيان'};
 const TRAY_REAL={};   /* الأصناف الحقيقية بأحجامها، تبقى قابلة للإيجاد بالمعرّف */
-const ADDONS={doubles:[],salads:[],drinks:[],basics:[]};
+const ADDONS={doubles:[],salads:[],drinks:[],sauces:[],basics:[]};
 /* «دبل دجاج» يُعرض مع الدجاج و«دبل زبيدي» مع الزبيدي: المطابقة بكلمة البروتين
    في اسم الطبق نفسه، لا بقائمة ثابتة تحتاج صيانة كلما أُضيف صنف. */
 const PROTEIN_WORDS=['دجاج','روبيان طري','روبيان يابس','روبيان','زبيدي','سيباس','لحم استرالي','لحم عربي','لحم'];
@@ -978,10 +978,15 @@ function reshapeMenu(src){
   if(topItems.length)out.push({cat:'الأكثر طلباً',catEn:'Most ordered',items:topItems,_shelf:'top'});
   if(dishes.length)out.push({cat:'الصواني والعزائم',catEn:'Trays & gatherings',items:dishes,_shelf:'trays'});
   /* تصنيف ما يُقترح إضافته */
-  ADDONS.doubles.length=0;ADDONS.salads.length=0;ADDONS.drinks.length=0;ADDONS.basics.length=0;
+  ADDONS.doubles.length=0;ADDONS.salads.length=0;ADDONS.drinks.length=0;
+  ADDONS.sauces.length=0;ADDONS.basics.length=0;
   extras.forEach(c=>(c.items||[]).forEach(it=>{
-    if(/^دبل/.test(String(it.name||'').trim()))ADDONS.doubles.push(it);
+    const nm=String(it.name||'').trim();
+    /* «دبل» وحدها لا تكفي: «دبل اجار» و«دبل خضار» ليسا بروتيناً، فلو صُنّفا مع
+       زيادات البروتين لاختفيا من كل طبق لأن مطابقة البروتين تستبعدهما. */
+    if(/^دبل/.test(nm)&&proteinOf(nm))ADDONS.doubles.push(it);
     else if(/عصائر|مشروب/.test(c.cat))ADDONS.drinks.push(it);
+    else if(/معبوج|حشو|اجار|أجار|دقوس|مرق|دهن|خضار/.test(nm))ADDONS.sauces.push(it);
     else ADDONS.basics.push(it);
   }));
   singles.forEach(c=>{if(/سلطات/.test(c.cat))(c.items||[]).forEach(it=>ADDONS.salads.push(it));});
@@ -1270,9 +1275,10 @@ function showAddons(dish,size){
   const doubles=ADDONS.doubles.filter(a=>prot&&proteinOf(a.name)===prot);
   const groups=[
     {t:(LANG==='en'?'More '+dish.name:'زيادة '+dish.name), items:doubles},
+    {t:(LANG==='en'?'Sauces & sides':'معبوج ودقوس وحشو'), items:ADDONS.sauces},
     {t:(LANG==='en'?'Salads':'سلطات'), items:ADDONS.salads},
     {t:(LANG==='en'?'Drinks':'مشروبات'), items:ADDONS.drinks},
-    {t:(LANG==='en'?'Sides':'مقبّلات وأساسيات'), items:ADDONS.basics}
+    {t:(LANG==='en'?'Rice & trays':'عيش وصواني'), items:ADDONS.basics}
   ].filter(g=>g.items.length);
   host.querySelector('.sz-title').textContent=(LANG==='en'?'Add to your order':'أضف لطلبك');
   const list=host.querySelector('.sz-list');list.innerHTML='';
