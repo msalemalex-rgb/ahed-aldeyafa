@@ -218,6 +218,16 @@ header.scrolled{background:var(--maroon-dark);box-shadow:0 6px 24px rgba(0,0,0,.
 #sizeSheet .sz-done{margin-top:12px;background:var(--maroon);color:var(--gold-light);border:none;border-radius:12px;
   padding:14px;font-family:'Cairo';font-weight:800;font-size:15.5px;cursor:pointer}
 #sizeSheet .sz-done:hover{background:var(--maroon-dark)}
+/* تبويبات الصواني وعنوان الوجبات الفردية على الصفحة الأولى */
+.shelf-tabs,.shelf-head{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 12px;scrollbar-width:none;margin-top:10px}
+.shelf-tabs::-webkit-scrollbar,.shelf-head::-webkit-scrollbar{display:none}
+.shelf-head{margin-top:34px;border-top:1px solid rgba(200,150,47,.35);padding-top:20px}
+.shelf-tab{flex:0 0 auto;background:#fff;border:1.5px solid var(--line);border-radius:50px;padding:10px 20px;
+  font-family:'Cairo';font-weight:800;font-size:14.5px;color:var(--maroon);cursor:pointer;white-space:nowrap;transition:.18s}
+.shelf-tab:hover{border-color:var(--gold);background:#fffdf8}
+.shelf-tab.on{background:var(--maroon);color:var(--gold-light);border-color:var(--maroon)}
+.shelf-head .shelf-tab{cursor:default;font-size:16px;padding:11px 24px}
+#trayGrid{margin-top:2px}
 .cat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:6px}
 @media(min-width:760px){.cat-grid{grid-template-columns:repeat(3,1fr);gap:18px}}
 .cat-card{position:relative;border-radius:16px;overflow:hidden;cursor:pointer;border:1px solid rgba(200,150,47,.5);box-shadow:0 8px 22px rgba(110,20,35,.10);transition:transform .25s,box-shadow .25s;background:#f3ece1;aspect-ratio:4/3}
@@ -602,6 +612,9 @@ footer .eyebrow,footer .ornament{color:var(--gold-light)}
 <section class="section pattern" id="menu"><div class="container">
   <div style="text-align:center"><span class="eyebrow" data-i18n="menu.eyebrow">قائمة الطعام</span><h2 class="section-title" data-i18n="menu.title">اختر طبقك المفضّل</h2><div class="ornament">❖</div><p class="section-sub" data-i18n="menu.sub">أطباق كويتية أصيلة تُعدّ طازجة كل يوم</p></div>
   <div class="menu-tabs" id="menuTabs"></div>
+  <div id="trayTabs" class="shelf-tabs"></div>
+  <div class="menu-grid" id="trayGrid"></div>
+  <div id="singlesHead" class="shelf-head"></div>
   <div class="cat-grid" id="catGrid"></div>
   <div class="menu-grid" id="menuGrid" style="display:none"></div>
 </div></section>
@@ -1048,7 +1061,50 @@ function catImage(c){
   const it=(c.items||[]).find(x=>x&&x.img);
   return it?(it.img+(it.imgV?('&v='+it.imgV):'')):'';
 }
+/* ===== الصفحة الأولى =====
+   الصواني تُعرض أصنافها على الصفحة مباشرة وفوقها تبويبات، لا داخل قسم يُفتح.
+   وتحتها «الوجبات الفردية» وباقي الأقسام ككروت تُفتح كما كانت. */
+let TRAY_TAB='top';
+function trayTabsList(){
+  const sh=MENU[trayShelfIndex()];
+  const tabs=[];
+  const top=MENU.find(c=>c._shelf==='top');
+  if(top&&(top.items||[]).length)tabs.push({k:'top',ar:'الأكثر طلباً',en:'Most ordered'});
+  if(sh){
+    tabs.push({k:'all',ar:'كل الصواني',en:'All trays'});
+    ['qozi','meat','chicken','fish','sea'].forEach(g=>{
+      if((sh.items||[]).some(it=>it._grp===g))tabs.push({k:g,ar:GRP_AR[g],en:GRP_AR[g]});
+    });
+  }
+  return tabs;
+}
+function trayTabItems(){
+  if(TRAY_TAB==='top'){const t=MENU.find(c=>c._shelf==='top');return t?visItems(t):[];}
+  const sh=MENU[trayShelfIndex()];if(!sh)return [];
+  const a=visItems(sh);
+  return TRAY_TAB==='all'?a:a.filter(it=>it._grp===TRAY_TAB);
+}
+function renderTrays(){
+  const tabsHost=document.getElementById('trayTabs'),grid=document.getElementById('trayGrid');
+  if(!tabsHost||!grid)return;
+  const tabs=trayTabsList();
+  if(!tabs.length){tabsHost.innerHTML='';grid.innerHTML='';return;}
+  if(!tabs.some(t=>t.k===TRAY_TAB))TRAY_TAB=tabs[0].k;
+  tabsHost.innerHTML='';
+  tabs.forEach(t=>{
+    const b=document.createElement('button');
+    b.className='shelf-tab'+(TRAY_TAB===t.k?' on':'');
+    b.textContent=(LANG==='en'?t.en:t.ar);
+    b.onclick=()=>{TRAY_TAB=t.k;renderTrays();};
+    tabsHost.appendChild(b);
+  });
+  grid.innerHTML='';
+  trayTabItems().forEach(it=>grid.appendChild(itemCard(it)));
+}
 function renderMenu(){
+  renderTrays();
+  const sh=document.getElementById('singlesHead');
+  if(sh)sh.innerHTML='<span class="shelf-tab on">'+(LANG==='en'?'Single meals':'الوجبات الفردية')+'</span>';
   const cg=document.getElementById('catGrid');cg.innerHTML='';
   /* كارت العزائم أولاً — كان يُضاف آخر كارت بعد كل الأقسام، وهو أهم باب دخول */
   {
@@ -1057,6 +1113,7 @@ function renderMenu(){
     cg.appendChild(d);
   }
   MENU.forEach((c,i)=>{
+    if(c._shelf)return;                     /* الصواني والأكثر طلباً فوق، لا ككروت */
     const n=visItems(c).length;
     if(!n&&CONFIG.hideUnavailable)return;
     const d=document.createElement('div');d.className='cat-card';d.onclick=()=>openItems(i,d);
@@ -1067,7 +1124,7 @@ function renderMenu(){
   });
   // شريط تنقل داخل شاشة الأصناف
   const nav=document.getElementById('ipNav');nav.innerHTML='';
-  MENU.forEach((c,i)=>{const b=document.createElement('button');b.textContent=catName(c);b.dataset.i=i;b.onclick=()=>openItems(i);nav.appendChild(b);});
+  MENU.forEach((c,i)=>{if(c._shelf)return;const b=document.createElement('button');b.textContent=catName(c);b.dataset.i=i;b.onclick=()=>openItems(i);nav.appendChild(b);});
 }
 /* ===== شريط «لكم شخص؟» =====
    الطلب للعزائم يبدأ من عدد الضيوف لا من نوع اللحم، فاختيار العدد يعرض كل
@@ -1220,9 +1277,9 @@ function shelfItems(i){
   if(SERVE_PICK){const b=SERVE_BANDS.find(x=>x.k===SERVE_PICK);if(b)a=a.filter(it=>dishMatchesBand(it,b));}
   return a;
 }
-function fillCat(i){
-  const grid=document.getElementById('ipGrid');grid.innerHTML='';
-  shelfItems(i).forEach(it=>{const un=it.available===false;const d=document.createElement('div');d.className='card'+(un?' unavailable':'');
+/* كارت الصنف — تستعمله الصفحة الأولى وشاشة الأقسام معاً */
+function itemCard(it){
+  {const un=it.available===false;const d=document.createElement('div');d.className='card'+(un?' unavailable':'');
     const badge = it._dish
       ? ('<span class="serves">'+(LANG==='en'?(it._minServes+'–'+it._maxServes+' people · '+it._sizes.length+' sizes')
                                              :('من '+it._minServes+' إلى '+it._maxServes+' أشخاص · '+it._sizes.length+' أحجام'))+'</span>')
@@ -1236,7 +1293,11 @@ function fillCat(i){
                   : `<button class="add-btn" onclick="addItem(${it.id})">${T('m.add')}</button>`);
     d.innerHTML=`<div class="thumb">${un?('<span class="soldout">'+T('m.soldout')+'</span>'):''}${imgTag(it.img+(it.imgV?('&v='+it.imgV):''))}</div><div class="body">${badge}<h3>${itName(it)}</h3><div class="desc">${itemSub(it)}</div><div class="row"><div class="price">${priceTxt}</div>${btn}</div></div>`;
     if(it._dish&&!un){const bt=d.querySelector('[data-dish]');if(bt)bt.onclick=()=>openSizes(it._src);}
-    grid.appendChild(d);});
+    return d;}
+}
+function fillCat(i){
+  const grid=document.getElementById('ipGrid');grid.innerHTML='';
+  shelfItems(i).forEach(it=>grid.appendChild(itemCard(it)));
 }
 function findItem(id){for(const c of MENU)for(const it of (c.items||[]))if(it.id===id)return it;return TRAY_REAL[id]||null;}
 /* ===== اختيار العدد =====
