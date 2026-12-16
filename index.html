@@ -187,6 +187,37 @@ header.scrolled{background:var(--maroon-dark);box-shadow:0 6px 24px rgba(0,0,0,.
 #ipChips .chip.on{background:var(--maroon);color:var(--gold-light);border-color:var(--maroon)}
 .card .serves{display:inline-block;background:rgba(200,150,47,.18);color:var(--maroon-dark);font-family:'Cairo';
   font-weight:800;font-size:11.5px;padding:3px 9px;border-radius:50px;margin-bottom:5px}
+/* ورقة اختيار العدد */
+#sizeSheet{position:fixed;inset:0;background:rgba(40,12,18,.55);display:none;align-items:flex-end;justify-content:center;z-index:120;backdrop-filter:blur(3px)}
+#sizeSheet.open{display:flex}
+@media(min-width:720px){#sizeSheet{align-items:center}}
+#sizeSheet .sz-box{background:var(--cream);width:100%;max-width:460px;max-height:82vh;display:flex;flex-direction:column;
+  border-radius:20px 20px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.3);animation:szUp .25s cubic-bezier(.2,.8,.3,1)}
+@media(min-width:720px){#sizeSheet .sz-box{border-radius:16px}}
+@keyframes szUp{from{transform:translateY(28px);opacity:.4}to{transform:translateY(0);opacity:1}}
+#sizeSheet .sz-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 18px 12px;border-bottom:1px solid var(--line)}
+#sizeSheet .sz-head h3{font-family:'Aref Ruqaa';font-size:21px;color:var(--maroon);margin:0}
+#sizeSheet .sz-list{overflow-y:auto;padding:12px 14px 20px;display:flex;flex-direction:column;gap:9px}
+#sizeSheet .sz-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;
+  background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:14px 16px;cursor:pointer;transition:.18s;text-align:right}
+#sizeSheet .sz-row:hover{border-color:var(--gold);background:#fffdf8;transform:translateY(-2px);box-shadow:0 6px 16px rgba(110,20,35,.1)}
+#sizeSheet .sz-row.off{opacity:.45;cursor:not-allowed;pointer-events:none}
+#sizeSheet .sz-n{font-family:'Cairo';font-weight:800;font-size:15px;color:var(--maroon)}
+#sizeSheet .sz-p{font-family:'Cairo';font-weight:800;font-size:16px;color:var(--maroon-dark);white-space:nowrap}
+#sizeSheet .sz-p small{font-size:11px;font-weight:700;color:var(--muted)}
+#sizeSheet .sz-added{background:var(--okbg,#e8f5ef);color:#1d6b4a;font-family:'Cairo';font-weight:800;font-size:14px;
+  padding:11px 14px;border-radius:10px;border:1px solid rgba(29,107,74,.25)}
+#sizeSheet .sz-grp{font-family:'Cairo';font-weight:800;font-size:13.5px;color:var(--maroon);margin:8px 2px 0}
+#sizeSheet .sz-chips{display:flex;flex-wrap:wrap;gap:7px}
+#sizeSheet .sz-chip{background:#fff;border:1.5px solid var(--line);border-radius:50px;padding:8px 13px;cursor:pointer;
+  font-family:'Cairo';font-weight:700;font-size:13px;color:var(--maroon);transition:.16s}
+#sizeSheet .sz-chip b{font-weight:800;color:var(--maroon-dark);margin-inline-start:4px}
+#sizeSheet .sz-chip:hover{border-color:var(--gold);background:#fffdf8}
+#sizeSheet .sz-chip.on{background:var(--maroon);color:var(--gold-light);border-color:var(--maroon);cursor:default}
+#sizeSheet .sz-chip.on b{color:var(--gold)}
+#sizeSheet .sz-done{margin-top:12px;background:var(--maroon);color:var(--gold-light);border:none;border-radius:12px;
+  padding:14px;font-family:'Cairo';font-weight:800;font-size:15.5px;cursor:pointer}
+#sizeSheet .sz-done:hover{background:var(--maroon-dark)}
 .cat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:6px}
 @media(min-width:760px){.cat-grid{grid-template-columns:repeat(3,1fr);gap:18px}}
 .cat-card{position:relative;border-radius:16px;overflow:hidden;cursor:pointer;border:1px solid rgba(200,150,47,.5);box-shadow:0 8px 22px rgba(110,20,35,.10);transition:transform .25s,box-shadow .25s;background:#f3ece1;aspect-ratio:4/3}
@@ -728,6 +759,12 @@ footer .eyebrow,footer .ornament{color:var(--gold-light)}
     </div>
   </div>
   <div id="ipBody"><div id="ipChips" style="display:none"></div><div class="menu-grid" id="ipGrid"></div></div>
+  <div id="sizeSheet" onclick="if(event.target===this)closeSizes()">
+    <div class="sz-box">
+      <div class="sz-head"><h3 class="sz-title"></h3><button class="co-close" onclick="closeSizes()">×</button></div>
+      <div class="sz-list"></div>
+    </div>
+  </div>
 </div>
 <div id="catOverlay">
   <div class="co-head"><h3 data-i18n="cat.title">المناسبات والديوانيات</h3><button class="co-close" onclick="closeCateringTab()">×</button></div>
@@ -872,6 +909,17 @@ function trayGroup(cat){
   return 'meat';
 }
 const GRP_AR={qozi:'قوزي',meat:'لحم',chicken:'دجاج',fish:'سمك ومطبق',sea:'روبيان'};
+const TRAY_REAL={};   /* الأصناف الحقيقية بأحجامها، تبقى قابلة للإيجاد بالمعرّف */
+const ADDONS={doubles:[],salads:[],drinks:[],basics:[]};
+/* «دبل دجاج» يُعرض مع الدجاج و«دبل زبيدي» مع الزبيدي: المطابقة بكلمة البروتين
+   في اسم الطبق نفسه، لا بقائمة ثابتة تحتاج صيانة كلما أُضيف صنف. */
+const PROTEIN_WORDS=['دجاج','روبيان طري','روبيان يابس','روبيان','زبيدي','سيباس','لحم استرالي','لحم عربي','لحم'];
+function proteinOf(txt){
+  const s=String(txt||'');
+  for(const w of PROTEIN_WORDS)if(s.indexOf(w)>=0)return w;
+  return '';
+}
+function dishName(cat){return String(cat||'').replace(/^(صواني|صينية)\s*/,'').trim()||String(cat||'').trim();}
 function parseServes(it,cat){
   const n=String((it&&it.name)||'');
   if(/قوزي/.test(n)||/قوزي/.test(String(cat||''))){
@@ -891,18 +939,52 @@ function reshapeMenu(src){
     else if(isExtraCat(c))extras.push(c);
     else singles.push(c);
   });
+  /* كل قسم صواني هو طبق واحد بأحجام، لا ستة أصناف منفصلة. فيُعرض الطبق كارتاً
+     واحداً ويختار العميل العدد — وبذلك تكفي صورة واحدة لكل طبق، وتنزل القائمة
+     من ستين صنفاً إلى اثني عشر. والإضافة إلى السلة تتم بالصنف الحقيقي بسعره،
+     فلا يتغيّر شيء في الحساب ولا في الطلب. */
   const trayItems=[];
   trays.forEach(c=>{
     (c.items||[]).forEach(it=>{
-      trayItems.push(Object.assign({},it,{_grp:trayGroup(c.cat),_serves:parseServes(it,c.cat),_src:c.cat}));
+      const o=Object.assign({},it,{_grp:trayGroup(c.cat),_serves:parseServes(it,c.cat),_src:c.cat});
+      trayItems.push(o);TRAY_REAL[it.id]=o;
     });
   });
   trayItems.sort((a,b)=>(a._serves-b._serves)||(Number(a.price)-Number(b.price)));
+  /* تجميع الأحجام تحت طبقها */
+  const dishMap=new Map();
+  trayItems.forEach(it=>{
+    if(!dishMap.has(it._src))dishMap.set(it._src,[]);
+    dishMap.get(it._src).push(it);
+  });
+  const dishes=[];
+  dishMap.forEach((sizes,src)=>{
+    sizes.sort((a,b)=>(a._serves-b._serves)||(Number(a.price)-Number(b.price)));
+    const withImg=sizes.find(x=>x.img);          /* صورة الطبق تخدم أحجامه كلها */
+    const prices=sizes.map(x=>Number(x.price)||0);
+    dishes.push({
+      id:'dish:'+src, _dish:true, _sizes:sizes, _src:src,
+      _grp:sizes[0]._grp, _minServes:Math.min(...sizes.map(x=>x._serves||0)),
+      _maxServes:Math.max(...sizes.map(x=>x._serves||0)),
+      name:dishName(src), nameEn:'', desc:(sizes[0]&&sizes[0].desc)||'',
+      price:Math.min(...prices), img:withImg?withImg.img:'', imgV:withImg?withImg.imgV:'',
+      available:sizes.some(x=>x.available!==false)
+    });
+  });
+  dishes.sort((a,b)=>Number(a.price)-Number(b.price));
   const byName={};trayItems.forEach(it=>{byName[String(it.name||'').trim()]=it;});
   const topItems=SHELF.top.map(n=>byName[n.trim()]).filter(Boolean);
   const out=[];
   if(topItems.length)out.push({cat:'الأكثر طلباً',catEn:'Most ordered',items:topItems,_shelf:'top'});
-  if(trayItems.length)out.push({cat:'الصواني والعزائم',catEn:'Trays & gatherings',items:trayItems,_shelf:'trays'});
+  if(dishes.length)out.push({cat:'الصواني والعزائم',catEn:'Trays & gatherings',items:dishes,_shelf:'trays'});
+  /* تصنيف ما يُقترح إضافته */
+  ADDONS.doubles.length=0;ADDONS.salads.length=0;ADDONS.drinks.length=0;ADDONS.basics.length=0;
+  extras.forEach(c=>(c.items||[]).forEach(it=>{
+    if(/^دبل/.test(String(it.name||'').trim()))ADDONS.doubles.push(it);
+    else if(/عصائر|مشروب/.test(c.cat))ADDONS.drinks.push(it);
+    else ADDONS.basics.push(it);
+  }));
+  singles.forEach(c=>{if(/سلطات/.test(c.cat))(c.items||[]).forEach(it=>ADDONS.salads.push(it));});
   singles.forEach(c=>out.push(c));
   extras.forEach(c=>out.push(c));
   return out;
@@ -995,7 +1077,7 @@ function renderServeStrip(){
   host.innerHTML='<div class="ss-q">'+(LANG==='en'?'How many people?':'لكم شخص؟')+'</div><div class="ss-row"></div>';
   const row=host.querySelector('.ss-row');
   SERVE_BANDS.forEach(b=>{
-    const n=(MENU[idx].items||[]).filter(it=>it._serves>=b.lo&&it._serves<=b.hi).length;
+    const n=(MENU[idx].items||[]).filter(it=>dishMatchesBand(it,b)).length;
     if(!n)return;
     const btn=document.createElement('button');
     btn.className='ss-btn'+(SERVE_PICK===b.k?' on':'');
@@ -1106,6 +1188,7 @@ function renderTrayChips(i){
   if(MENU[i]._shelf!=='trays'){host.innerHTML='';host.style.display='none';return;}
   host.style.display='';
   const items=visItems(MENU[i]);
+  const cnt=b=>items.filter(it=>dishMatchesBand(it,b)).length;
   const mk=(lbl,on,fn)=>{const b=document.createElement('button');b.className='chip'+(on?' on':'');b.textContent=lbl;b.onclick=fn;return b;};
   host.innerHTML='';
   const r1=document.createElement('div');r1.className='chip-row';
@@ -1118,25 +1201,103 @@ function renderTrayChips(i){
   const r2=document.createElement('div');r2.className='chip-row';
   r2.appendChild(mk(LANG==='en'?'Any size':'أي عدد',!SERVE_PICK,()=>{SERVE_PICK='';fillCat(i);renderTrayChips(i);}));
   SERVE_BANDS.forEach(b=>{
-    const n=items.filter(it=>it._serves>=b.lo&&it._serves<=b.hi).length;if(!n)return;
+    const n=cnt(b);if(!n)return;
     r2.appendChild(mk((LANG==='en'?b.en:b.ar)+' ('+n+')',SERVE_PICK===b.k,()=>{SERVE_PICK=b.k;fillCat(i);renderTrayChips(i);}));
   });
   host.appendChild(r2);
+}
+/* الطبق يظهر إن كان أحد أحجامه يطابق العدد المختار */
+function dishMatchesBand(it,b){
+  if(!b)return true;
+  const sizes=it._sizes||[it];
+  return sizes.some(s=>s._serves>=b.lo&&s._serves<=b.hi);
 }
 function shelfItems(i){
   let a=visItems(MENU[i]);
   if(MENU[i]._shelf!=='trays')return a;
   if(GRP_PICK)a=a.filter(it=>it._grp===GRP_PICK);
-  if(SERVE_PICK){const b=SERVE_BANDS.find(x=>x.k===SERVE_PICK);if(b)a=a.filter(it=>it._serves>=b.lo&&it._serves<=b.hi);}
+  if(SERVE_PICK){const b=SERVE_BANDS.find(x=>x.k===SERVE_PICK);if(b)a=a.filter(it=>dishMatchesBand(it,b));}
   return a;
 }
 function fillCat(i){
   const grid=document.getElementById('ipGrid');grid.innerHTML='';
   shelfItems(i).forEach(it=>{const un=it.available===false;const d=document.createElement('div');d.className='card'+(un?' unavailable':'');
-    d.innerHTML=`<div class="thumb">${un?('<span class="soldout">'+T('m.soldout')+'</span>'):''}${imgTag(it.img+(it.imgV?('&v='+it.imgV):''))}</div><div class="body">${it._serves?('<span class="serves">'+(LANG==='en'?('Serves '+it._serves):('تكفي '+it._serves+' '+(it._serves>10?'شخص':'أشخاص')))+'</span>'):''}<h3>${itName(it)}</h3><div class="desc">${itemSub(it)}</div><div class="row"><div class="price">${Number(it.price).toFixed(3)} <small>${CUR()}</small></div>${un?('<span class="add-btn" style="background:#ded6c8;color:#5c5346;border:1px solid #bfb4a1;box-shadow:none;cursor:not-allowed;pointer-events:none;font-weight:800">'+T('m.unavail')+'</span>'):`<button class="add-btn" onclick="addItem(${it.id})">${T('m.add')}</button>`}</div></div>`;
+    const badge = it._dish
+      ? ('<span class="serves">'+(LANG==='en'?(it._minServes+'–'+it._maxServes+' people · '+it._sizes.length+' sizes')
+                                             :('من '+it._minServes+' إلى '+it._maxServes+' أشخاص · '+it._sizes.length+' أحجام'))+'</span>')
+      : (it._serves?('<span class="serves">'+(LANG==='en'?('Serves '+it._serves):('تكفي '+it._serves+' '+(it._serves>10?'شخص':'أشخاص')))+'</span>'):'');
+    const priceTxt = it._dish
+      ? ((LANG==='en'?'from ':'من ')+Number(it.price).toFixed(3)+' <small>'+CUR()+'</small>')
+      : (Number(it.price).toFixed(3)+' <small>'+CUR()+'</small>');
+    const btn = un
+      ? ('<span class="add-btn" style="background:#ded6c8;color:#5c5346;border:1px solid #bfb4a1;box-shadow:none;cursor:not-allowed;pointer-events:none;font-weight:800">'+T('m.unavail')+'</span>')
+      : (it._dish ? `<button class="add-btn" data-dish="1">${LANG==='en'?'Choose size':'اختر العدد'}</button>`
+                  : `<button class="add-btn" onclick="addItem(${it.id})">${T('m.add')}</button>`);
+    d.innerHTML=`<div class="thumb">${un?('<span class="soldout">'+T('m.soldout')+'</span>'):''}${imgTag(it.img+(it.imgV?('&v='+it.imgV):''))}</div><div class="body">${badge}<h3>${itName(it)}</h3><div class="desc">${itemSub(it)}</div><div class="row"><div class="price">${priceTxt}</div>${btn}</div></div>`;
+    if(it._dish&&!un){const bt=d.querySelector('[data-dish]');if(bt)bt.onclick=()=>openSizes(it._src);}
     grid.appendChild(d);});
 }
-function findItem(id){for(const c of MENU)for(const it of (c.items||[]))if(it.id===id)return it;}
+function findItem(id){for(const c of MENU)for(const it of (c.items||[]))if(it.id===id)return it;return TRAY_REAL[id]||null;}
+/* ===== اختيار العدد =====
+   كارت الطبق يفتح هذه الورقة، واختيار الحجم يضيف الصنف الحقيقي بسعره، فيمرّ
+   بعدها على شاشة الخيارات المعتادة (المرق والحشو) إن كان له خيارات. */
+function openSizes(src){
+  const shelf=MENU[trayShelfIndex()];if(!shelf)return;
+  const dish=(shelf.items||[]).find(d=>d._src===src);if(!dish)return;
+  let sizes=dish._sizes||[];
+  if(SERVE_PICK){const b=SERVE_BANDS.find(x=>x.k===SERVE_PICK);
+    if(b){const inb=sizes.filter(s=>s._serves>=b.lo&&s._serves<=b.hi);
+          const out=sizes.filter(s=>!(s._serves>=b.lo&&s._serves<=b.hi));sizes=inb.concat(out);}}
+  const host=document.getElementById('sizeSheet');
+  host.querySelector('.sz-title').textContent=dish.name;
+  const list=host.querySelector('.sz-list');list.innerHTML='';
+  sizes.forEach(s=>{
+    const un=s.available===false;
+    const b=document.createElement('button');
+    b.className='sz-row'+(un?' off':'');
+    b.innerHTML='<span class="sz-n">'+(s._serves?((LANG==='en'?('Serves '+s._serves):('تكفي '+s._serves+' '+(s._serves>10?'شخص':'أشخاص')))):escH(itName(s)))+'</span>'+
+                '<span class="sz-p">'+Number(s.price).toFixed(3)+' <small>'+CUR()+'</small></span>';
+    if(!un)b.onclick=()=>{addItem(s.id);showAddons(dish,s);};
+    list.appendChild(b);
+  });
+  host.classList.remove('step2');
+  host.classList.add('open');
+}
+/* الخطوة الثانية: ما يُقترح إضافته لهذا الطبق بالذات */
+function showAddons(dish,size){
+  const host=document.getElementById('sizeSheet');
+  const prot=proteinOf(dish.name)||proteinOf(dish._src);
+  const doubles=ADDONS.doubles.filter(a=>prot&&proteinOf(a.name)===prot);
+  const groups=[
+    {t:(LANG==='en'?'More '+dish.name:'زيادة '+dish.name), items:doubles},
+    {t:(LANG==='en'?'Salads':'سلطات'), items:ADDONS.salads},
+    {t:(LANG==='en'?'Drinks':'مشروبات'), items:ADDONS.drinks},
+    {t:(LANG==='en'?'Sides':'مقبّلات وأساسيات'), items:ADDONS.basics}
+  ].filter(g=>g.items.length);
+  host.querySelector('.sz-title').textContent=(LANG==='en'?'Add to your order':'أضف لطلبك');
+  const list=host.querySelector('.sz-list');list.innerHTML='';
+  const done=document.createElement('div');done.className='sz-added';
+  done.textContent=(LANG==='en'?('✓ Added: '+itName(size)):('✓ أُضيف: '+itName(size)));
+  list.appendChild(done);
+  groups.forEach(g=>{
+    const h=document.createElement('div');h.className='sz-grp';h.textContent=g.t;list.appendChild(h);
+    const row=document.createElement('div');row.className='sz-chips';
+    g.items.forEach(a=>{
+      if(a.available===false)return;
+      const c=document.createElement('button');c.className='sz-chip';
+      c.innerHTML=escH(itName(a))+' <b>'+Number(a.price).toFixed(3)+'</b>';
+      c.onclick=()=>{addItem(a.id);c.classList.add('on');c.disabled=true;};
+      row.appendChild(c);
+    });
+    list.appendChild(row);
+  });
+  const fin=document.createElement('button');fin.className='sz-done';
+  fin.textContent=(LANG==='en'?'Done':'تم');fin.onclick=closeSizes;
+  list.appendChild(fin);
+  host.classList.add('step2');
+  try{list.scrollTop=0;}catch(_){}
+}
+function closeSizes(){const h=document.getElementById('sizeSheet');if(h){h.classList.remove('open');h.classList.remove('step2');}}
 function itemHasOptions(it){return it&&Array.isArray(it.options)&&it.options.length>0;}
 function normChoice(c){return (typeof c==='string')?{name:c,nameEn:'',price:0}:{name:(c&&c.name)||'',nameEn:(c&&c.nameEn)||'',price:Number(c&&c.price)||0};}
 /* اسم الاختيار حسب اللغة المعروضة */
