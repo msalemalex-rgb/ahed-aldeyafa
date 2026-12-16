@@ -205,8 +205,10 @@ header.scrolled{background:var(--maroon-dark);box-shadow:0 6px 24px rgba(0,0,0,.
 #sizeSheet .sz-n{font-family:'Cairo';font-weight:800;font-size:15px;color:var(--maroon)}
 #sizeSheet .sz-p{font-family:'Cairo';font-weight:800;font-size:16px;color:var(--maroon-dark);white-space:nowrap}
 #sizeSheet .sz-p small{font-size:11px;font-weight:700;color:var(--muted)}
-#sizeSheet .sz-added{background:var(--okbg,#e8f5ef);color:#1d6b4a;font-family:'Cairo';font-weight:800;font-size:14px;
-  padding:11px 14px;border-radius:10px;border:1px solid rgba(29,107,74,.25)}
+#sizeSheet .sz-added{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:var(--cream-2,#f6ecdc);color:var(--maroon);font-family:'Cairo';font-weight:800;font-size:14px;
+  padding:11px 14px;border-radius:10px;border:1px solid var(--gold)}
+#sizeSheet .sz-added b{font-size:15px;color:var(--maroon-dark);white-space:nowrap}
 #sizeSheet .sz-grp{font-family:'Cairo';font-weight:800;font-size:13.5px;color:var(--maroon);margin:8px 2px 0}
 #sizeSheet .sz-chips{display:flex;flex-wrap:wrap;gap:7px}
 #sizeSheet .sz-chip{background:#fff;border:1.5px solid var(--line);border-radius:50px;padding:8px 13px;cursor:pointer;
@@ -215,6 +217,11 @@ header.scrolled{background:var(--maroon-dark);box-shadow:0 6px 24px rgba(0,0,0,.
 #sizeSheet .sz-chip:hover{border-color:var(--gold);background:#fffdf8}
 #sizeSheet .sz-chip.on{background:var(--maroon);color:var(--gold-light);border-color:var(--maroon);cursor:default}
 #sizeSheet .sz-chip.on b{color:var(--gold)}
+#sizeSheet .sz-chip .sz-q{font-style:normal;text-decoration:none;font-weight:900;background:var(--gold);
+  color:var(--maroon-dark);border-radius:50px;padding:1px 7px;margin-inline-end:6px;font-size:12px}
+#sizeSheet .sz-chip .sz-less{font-style:normal;font-weight:900;font-size:15px;color:var(--gold-light);
+  padding:0 6px;margin-inline-end:2px;line-height:1;cursor:pointer}
+#sizeSheet .sz-chip .sz-less:hover{color:#fff}
 #sizeSheet .sz-done{margin-top:12px;background:var(--maroon);color:var(--gold-light);border:none;border-radius:12px;
   padding:14px;font-family:'Cairo';font-weight:800;font-size:15.5px;cursor:pointer}
 #sizeSheet .sz-done:hover{background:var(--maroon-dark)}
@@ -957,13 +964,25 @@ function trayGroup(cat){
 const GRP_AR={qozi:'قوزي',meat:'لحم',chicken:'دجاج',fish:'سمك ومطبق',sea:'روبيان'};
 const TRAY_REAL={};   /* الأصناف الحقيقية بأحجامها، تبقى قابلة للإيجاد بالمعرّف */
 const ADDONS={doubles:[],salads:[],drinks:[],sauces:[],basics:[]};
-/* «دبل دجاج» يُعرض مع الدجاج و«دبل زبيدي» مع الزبيدي: المطابقة بكلمة البروتين
-   في اسم الطبق نفسه، لا بقائمة ثابتة تحتاج صيانة كلما أُضيف صنف. */
-const PROTEIN_WORDS=['دجاج','روبيان طري','روبيان يابس','روبيان','زبيدي','سيباس','لحم استرالي','لحم عربي','لحم'];
-function proteinOf(txt){
-  const s=String(txt||'');
-  for(const w of PROTEIN_WORDS)if(s.indexOf(w)>=0)return w;
-  return '';
+/* «دبل دجاج» مع الدجاج و«دبل لحم استرالي» مع اللحم الاسترالي. والمطابقة على
+   نصّ الإضافة بعد حذف «دبل»، لا على قائمة كلمات ثابتة: فاسم الطبق «مجبوس
+   اللحم الاسترالي» يحمل أداة التعريف والإضافة لا تحملها، فتفشل المقارنة
+   الحرفية. ويُوحَّد النصّ أولاً: تُحذف «ال» وتُسوّى الهمزات والتاء المربوطة. */
+function nrmAr(s){
+  return String(s||'')
+    .replace(/[ً-ْـ]/g,'')      /* تشكيل وتطويل */
+    .replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه')
+    .replace(/\bال/g,' ').replace(/ال/g,' ')
+    .replace(/\s+/g,' ').trim();
+}
+function doubleMatches(addonName,dishText){
+  const phrase=nrmAr(String(addonName||'').replace(/^\s*دبل\s*/,''));
+  if(!phrase)return false;
+  const dish=nrmAr(dishText);
+  if(dish.indexOf(phrase)>=0)return true;
+  /* القوزي لحم استرالي وإن لم يذكر اسمه ذلك */
+  if(/قوزي/.test(dish)&&/استرالي/.test(dish)&&phrase==='لحم استرالي')return true;
+  return false;
 }
 function dishName(cat){return String(cat||'').replace(/^(صواني|صينية)\s*/,'').trim()||String(cat||'').trim();}
 /* العدد يُقرأ من اسم الصنف نفسه فقط. ما لم يذكره اسمه فلا يُفترض له عدد. */
@@ -1030,7 +1049,7 @@ function reshapeMenu(src){
     const nm=String(it.name||'').trim();
     /* «دبل» وحدها لا تكفي: «دبل اجار» و«دبل خضار» ليسا بروتيناً، فلو صُنّفا مع
        زيادات البروتين لاختفيا من كل طبق لأن مطابقة البروتين تستبعدهما. */
-    if(/^دبل/.test(nm)&&proteinOf(nm))ADDONS.doubles.push(it);
+    if(/^دبل/.test(nm)&&!/اجار|أجار|خضار/.test(nm))ADDONS.doubles.push(it);
     else if(/عصائر|مشروب/.test(c.cat))ADDONS.drinks.push(it);
     else if(/معبوج|حشو|اجار|أجار|دقوس|مرق|دهن|خضار/.test(nm))ADDONS.sauces.push(it);
     else ADDONS.basics.push(it);
@@ -1391,43 +1410,84 @@ function openSizes(src){
     b.className='sz-row'+(un?' off':'');
     b.innerHTML='<span class="sz-n">'+(s._serves?servesTxt(s._serves):escH(itName(s)))+'</span>'+
                 '<span class="sz-p">'+Number(s.price).toFixed(3)+' <small>'+CUR()+'</small></span>';
-    if(!un)b.onclick=()=>{addItem(s.id);showAddons(dish,s);};
+    if(!un)b.onclick=()=>showConfigure(dish,s);
     list.appendChild(b);
   });
   host.classList.remove('step2');
   host.classList.add('open');
 }
-/* الخطوة الثانية: ما يُقترح إضافته لهذا الطبق بالذات */
-function showAddons(dish,size){
+/* الخطوة الثانية داخل الورقة نفسها: الخيارات المطلوبة والإضافات معاً، ثم زر
+   واحد يضيف كل شيء. وكانت شاشة الخيارات الأصلية تُفتح فوقها فتصير شاشتين. */
+function showConfigure(dish,size){
   const host=document.getElementById('sizeSheet');
-  const prot=proteinOf(dish.name)||proteinOf(dish._src);
-  const doubles=ADDONS.doubles.filter(a=>prot&&proteinOf(a.name)===prot);
+  const dishTxt=dish.name+' '+dish._src;
   const groups=[
-    {t:(LANG==='en'?'More '+dish.name:'زيادة '+dish.name), items:doubles},
+    {t:(LANG==='en'?'More '+dish.name:'زيادة '+dish.name), items:ADDONS.doubles.filter(a=>doubleMatches(a.name,dishTxt))},
     {t:(LANG==='en'?'Sauces & sides':'معبوج ودقوس وحشو'), items:ADDONS.sauces},
     {t:(LANG==='en'?'Salads':'سلطات'), items:ADDONS.salads},
     {t:(LANG==='en'?'Drinks':'مشروبات'), items:ADDONS.drinks},
     {t:(LANG==='en'?'Rice & trays':'عيش وصواني'), items:ADDONS.basics}
   ].filter(g=>g.items.length);
-  host.querySelector('.sz-title').textContent=(LANG==='en'?'Add to your order':'أضف لطلبك');
+  host.querySelector('.sz-title').textContent=dispName(size)||dish.name;
   const list=host.querySelector('.sz-list');list.innerHTML='';
-  const done=document.createElement('div');done.className='sz-added';
-  done.textContent=(LANG==='en'?('✓ Added: '+itName(size)):('✓ أُضيف: '+itName(size)));
-  list.appendChild(done);
+  const pick=document.createElement('div');pick.className='sz-added';
+  pick.innerHTML='<span>'+(size._serves?servesTxt(size._serves):escH(itName(size)))+'</span>'+
+                 '<b>'+Number(size.price).toFixed(3)+' '+CUR()+'</b>';
+  list.appendChild(pick);
+  /* الخيارات المطلوبة للصنف — المرق والحشو والدقوس */
+  (size.options||[]).forEach((g,gi)=>{
+    const h=document.createElement('div');h.className='sz-grp';
+    h.textContent=((LANG==='en'&&g.labelEn)?g.labelEn:(g.label||T('opt.choice')));
+    list.appendChild(h);
+    const row=document.createElement('div');row.className='sz-chips';
+    (g.choices||[]).forEach((c,ci)=>{
+      const cc=normChoice(c);
+      const b=document.createElement('button');
+      b.className='sz-chip'+(ci===0?' on':'');b.dataset.g=gi;b.dataset.c=ci;
+      b.innerHTML=escH(chName(cc))+(cc.price>0?(' <b>+'+cc.price.toFixed(3)+'</b>'):'');
+      b.onclick=()=>{row.querySelectorAll('.sz-chip').forEach(x=>x.classList.remove('on'));b.classList.add('on');};
+      row.appendChild(b);
+    });
+    row.dataset.optg=gi;list.appendChild(row);
+  });
+  /* الإضافات المقترحة — عدّاد لا تشغيل وإطفاء: كل ضغطة تزيد واحداً، والسهم
+     ينقص. فمن أراد دبل دجاج مرتين أخذهما. */
+  const chosen=new Map();
   groups.forEach(g=>{
     const h=document.createElement('div');h.className='sz-grp';h.textContent=g.t;list.appendChild(h);
     const row=document.createElement('div');row.className='sz-chips';
     g.items.forEach(a=>{
       if(a.available===false)return;
       const c=document.createElement('button');c.className='sz-chip';
-      c.innerHTML=escH(itName(a))+' <b>'+Number(a.price).toFixed(3)+'</b>';
-      c.onclick=()=>{addItem(a.id);c.classList.add('on');c.disabled=true;};
-      row.appendChild(c);
+      const draw=()=>{
+        const q=chosen.get(a)||0;
+        c.classList.toggle('on',q>0);
+        c.innerHTML=(q>0?('<i class="sz-less">−</i><u class="sz-q">'+q+'</u>'):'')+
+                    escH(itName(a))+' <b>'+Number(a.price).toFixed(3)+'</b>';
+        const m=c.querySelector('.sz-less');
+        if(m)m.onclick=ev=>{ev.stopPropagation();const n=(chosen.get(a)||0)-1;
+          if(n<=0)chosen.delete(a);else chosen.set(a,n);draw();};
+      };
+      c.onclick=()=>{chosen.set(a,(chosen.get(a)||0)+1);draw();};
+      draw();row.appendChild(c);
     });
     list.appendChild(row);
   });
   const fin=document.createElement('button');fin.className='sz-done';
-  fin.textContent=(LANG==='en'?'Done':'تم');fin.onclick=closeSizes;
+  fin.textContent=T('m.add');
+  fin.onclick=()=>{
+    const opts=[];
+    list.querySelectorAll('.sz-chips[data-optg]').forEach(row=>{
+      const gi=+row.dataset.optg,g=(size.options||[])[gi];if(!g)return;
+      const on=row.querySelector('.sz-chip.on');if(!on)return;
+      const cc=normChoice((g.choices||[])[+on.dataset.c]);
+      opts.push({label:g.label||'',labelEn:g.labelEn||'',choice:cc.name,choiceEn:cc.nameEn,price:cc.price});
+    });
+    addLine(size,opts);
+    chosen.forEach((q,a)=>{for(let i=0;i<q;i++)addLine(a,[]);});
+    showToast(T('t.added')+dispName(size));
+    closeSizes();
+  };
   list.appendChild(fin);
   host.classList.add('step2');
   try{list.scrollTop=0;}catch(_){}
