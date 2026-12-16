@@ -197,7 +197,7 @@ header.scrolled{background:var(--maroon-dark);box-shadow:0 6px 24px rgba(0,0,0,.
 @keyframes szUp{from{transform:translateY(28px);opacity:.4}to{transform:translateY(0);opacity:1}}
 #sizeSheet .sz-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 18px 12px;border-bottom:1px solid var(--line)}
 #sizeSheet .sz-head h3{font-family:'Aref Ruqaa';font-size:21px;color:var(--maroon);margin:0}
-#sizeSheet .sz-list{overflow-y:auto;padding:12px 14px 20px;display:flex;flex-direction:column;gap:9px}
+#sizeSheet .sz-list{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:12px 14px 20px;display:flex;flex-direction:column;gap:9px}
 #sizeSheet .sz-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;
   background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:14px 16px;cursor:pointer;transition:.18s;text-align:right}
 #sizeSheet .sz-row:hover{border-color:var(--gold);background:#fffdf8;transform:translateY(-2px);box-shadow:0 6px 16px rgba(110,20,35,.1)}
@@ -223,7 +223,7 @@ header.scrolled{background:var(--maroon-dark);box-shadow:0 6px 24px rgba(0,0,0,.
   padding:0 6px;margin-inline-end:2px;line-height:1;cursor:pointer}
 #sizeSheet .sz-chip .sz-less:hover{color:#fff}
 /* عارض الصورة: ضغطة على صورة الصنف تفتحها بحجمها */
-#photoBox{position:fixed;inset:0;background:rgba(20,6,10,.9);display:none;align-items:center;justify-content:center;
+#photoBox{overscroll-behavior:contain;position:fixed;inset:0;background:rgba(20,6,10,.9);display:none;align-items:center;justify-content:center;
   z-index:320;padding:24px;cursor:zoom-out;backdrop-filter:blur(4px)}
 #photoBox.open{display:flex}
 #photoBox figure{margin:0;max-width:min(94vw,900px);max-height:90vh;display:flex;flex-direction:column;gap:12px;align-items:center}
@@ -1094,10 +1094,11 @@ function editLineNote(k){
   window._noteKey=k;
   document.getElementById('noteFor').textContent=lineName(l);
   const ta=document.getElementById('noteInput');ta.value=l.note||'';
-  document.getElementById('noteOverlay').classList.add('open');ahdPush();
+  document.getElementById('noteOverlay').classList.add('open');lockScroll();ahdPush();
   setTimeout(()=>{try{ta.focus();}catch(_){}},120);
 }
-function closeNoteModal(){document.getElementById('noteOverlay').classList.remove('open');}
+function closeNoteModal(){const o=document.getElementById('noteOverlay');
+  if(o.classList.contains('open')){o.classList.remove('open');unlockScroll();}}
 function saveNoteModal(){
   const l=cart.find(x=>x.key===window._noteKey);
   if(l){l.note=(document.getElementById('noteInput').value||'').trim().slice(0,120);updateCart();}
@@ -1319,7 +1320,7 @@ function toggleCatForm(){
 }
 function openCateringTab(){
   window._pageYCat=window.pageYOffset||document.documentElement.scrollTop||0;
-  document.getElementById('catOverlay').classList.add('open');ahdPush();
+  document.getElementById('catOverlay').classList.add('open');lockScroll();ahdPush();
   try{
     document.body.style.top=(-window._pageYCat)+'px';
     document.body.style.position='fixed';
@@ -1329,7 +1330,8 @@ function openCateringTab(){
   try{document.getElementById('catBody').scrollTop=0;}catch(_){}
 }
 function closeCateringTab(){
-  document.getElementById('catOverlay').classList.remove('open');
+  {const o=document.getElementById('catOverlay');
+   if(o.classList.contains('open')){o.classList.remove('open');unlockScroll();}}
   try{
     const y=window._pageYCat||0;
     document.body.style.position='';document.body.style.top='';
@@ -1447,20 +1449,47 @@ function openSizes(src){
     list.appendChild(b);
   });
   host.classList.remove('step2');
+  if(!host.classList.contains('open'))lockScroll();
   host.classList.add('open');
+}
+/* ===== قفل تمرير الصفحة خلف أي نافذة =====
+   overflow:hidden وحده لا يكفي على iOS: الصفحة تظل تتحرك خلف النافذة. والحلّ
+   تثبيت الجسم مع حفظ موضع التمرير واستعادته عند الإغلاق. وعدّاد للنوافذ
+   المتراكبة حتى لا يفكّ إغلاق إحداها القفل والأخرى ما زالت مفتوحة. */
+let _lockY=0;const _locks=[];
+function lockScroll(){
+  const b=document.body;
+  /* شاشة الأقسام تثبّت الجسم بنفسها: فلا يُعاد تثبيته ولا يُفكّ عند إغلاق
+     نافذة فوقها، وإلا انفلت التمرير وضاع موضعه. */
+  const already=(b.style.position==='fixed');
+  _locks.push(!already);
+  if(already)return;
+  try{
+    _lockY=window.pageYOffset||document.documentElement.scrollTop||0;
+    b.style.position='fixed';b.style.top=(-_lockY)+'px';
+    b.style.insetInlineStart='0';b.style.width='100%';b.style.overflow='hidden';
+  }catch(_){}
+}
+function unlockScroll(){
+  if(!_locks.length)return;
+  const mine=_locks.pop();
+  if(!mine||_locks.some(Boolean))return;
+  try{
+    const b=document.body;
+    b.style.position='';b.style.top='';b.style.insetInlineStart='';b.style.width='';b.style.overflow='';
+    window.scrollTo(0,_lockY);
+  }catch(_){}
 }
 /* عارض الصورة */
 function openPhoto(src,cap){
   const b=document.getElementById('photoBox');if(!b||!src)return;
   b.querySelector('img').src=src;
   b.querySelector('figcaption').textContent=cap||'';
-  b.classList.add('open');
-  try{document.body.style.overflow='hidden';}catch(_){}
+  b.classList.add('open');lockScroll();
 }
 function closePhoto(){
   const b=document.getElementById('photoBox');if(!b)return;
-  b.classList.remove('open');b.querySelector('img').src='';
-  try{document.body.style.overflow='';}catch(_){}
+  b.classList.remove('open');b.querySelector('img').src='';unlockScroll();
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closePhoto();});
 /* شريحة بعدّاد: ضغطة تزيد واحداً، وعلامة الناقص تنقص */
@@ -1575,7 +1604,8 @@ function showConfigure(dish,size){
   host.classList.add('step2');
   try{list.scrollTop=0;}catch(_){}
 }
-function closeSizes(){const h=document.getElementById('sizeSheet');if(h){h.classList.remove('open');h.classList.remove('step2');}}
+function closeSizes(){const h=document.getElementById('sizeSheet');
+  if(h&&h.classList.contains('open')){h.classList.remove('open');h.classList.remove('step2');unlockScroll();}}
 function itemHasOptions(it){return it&&Array.isArray(it.options)&&it.options.length>0;}
 function normChoice(c){return (typeof c==='string')?{name:c,nameEn:'',price:0}:{name:(c&&c.name)||'',nameEn:(c&&c.nameEn)||'',price:Number(c&&c.price)||0};}
 /* اسم الاختيار حسب اللغة المعروضة */
@@ -1666,9 +1696,10 @@ function openOptions(it){
   }).join('')||('<div style="color:var(--muted)">'+T('opt.none')+'</div>');
   try{document.getElementById('optNote').value='';}catch(_){}
   updateOptPrice();
-  document.getElementById('optOverlay').classList.add('open');ahdPush();
+  document.getElementById('optOverlay').classList.add('open');lockScroll();ahdPush();
 }
-function closeOpt(){document.getElementById('optOverlay').classList.remove('open');optItem=null;}
+function closeOpt(){const o=document.getElementById('optOverlay');
+  if(o.classList.contains('open')){o.classList.remove('open');unlockScroll();}optItem=null;}
 function gatherOpts(){
   const opts=[];
   (optItem.options||[]).forEach((g,gi)=>{
@@ -1743,7 +1774,7 @@ function clearCartAsk(){
 }
 function openCart(){clearBadFields();initFieldGuard();warmPay();
   window._pageYCart=window.pageYOffset||document.documentElement.scrollTop||0;
-  cartOverlay.classList.add('open');cartPanel.classList.add('open');ahdPush();
+  cartOverlay.classList.add('open');cartPanel.classList.add('open');lockScroll();ahdPush();
   try{
     document.body.style.top=(-window._pageYCart)+'px';
     document.body.style.position='fixed';
@@ -1754,6 +1785,7 @@ function openCart(){clearBadFields();initFieldGuard();warmPay();
   try{updateCoTotals();}catch(_){}
 }
 function closeCart(){
+  if(cartOverlay.classList.contains('open'))unlockScroll();
   cartOverlay.classList.remove('open');cartPanel.classList.remove('open');
   try{
     const y=window._pageYCart||0;
