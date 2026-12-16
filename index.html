@@ -1351,9 +1351,9 @@ function plural(n,one,two,few,many){
   if(n===2)return two;
   return (n>=3&&n<=10)?(n+' '+few):(n+' '+many);
 }
+/* بلا كلمة «تكفي»: العدد وحده يكفي، والسياق يوضّحه */
 function servesTxt(n){
-  return LANG==='en' ? ('Serves '+n)
-    : ('تكفي '+plural(n,'شخصاً واحداً','شخصين','أشخاص','شخصاً'));
+  return LANG==='en' ? (n+' people') : plural(n,'شخص واحد','شخصان','أشخاص','شخصاً');
 }
 function dishBadge(it){
   const a=it._minServes,b=it._maxServes,k=(it._sizes||[]).length;
