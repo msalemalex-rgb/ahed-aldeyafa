@@ -222,6 +222,22 @@ header.scrolled{background:var(--maroon-dark);box-shadow:0 6px 24px rgba(0,0,0,.
 #sizeSheet .sz-chip .sz-less{font-style:normal;font-weight:900;font-size:15px;color:var(--gold-light);
   padding:0 6px;margin-inline-end:2px;line-height:1;cursor:pointer}
 #sizeSheet .sz-chip .sz-less:hover{color:#fff}
+/* عارض الصورة: ضغطة على صورة الصنف تفتحها بحجمها */
+#photoBox{position:fixed;inset:0;background:rgba(20,6,10,.9);display:none;align-items:center;justify-content:center;
+  z-index:320;padding:24px;cursor:zoom-out;backdrop-filter:blur(4px)}
+#photoBox.open{display:flex}
+#photoBox figure{margin:0;max-width:min(94vw,900px);max-height:90vh;display:flex;flex-direction:column;gap:12px;align-items:center}
+#photoBox img{max-width:100%;max-height:78vh;object-fit:contain;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.6);background:#f3ece1}
+#photoBox figcaption{font-family:'Cairo';font-weight:800;font-size:15.5px;color:var(--gold-light);text-align:center}
+#photoBox .pb-close{position:absolute;top:16px;inset-inline-end:18px;width:42px;height:42px;border-radius:50%;
+  background:rgba(255,255,255,.14);border:1px solid rgba(240,214,160,.5);color:var(--gold-light);
+  font-size:24px;line-height:1;cursor:pointer;transition:.18s}
+#photoBox .pb-close:hover{background:var(--maroon);border-color:var(--gold)}
+.card .thumb.zoomable{cursor:zoom-in}
+.card .thumb.zoomable::after{content:"⤢";position:absolute;bottom:8px;inset-inline-start:8px;z-index:2;
+  background:rgba(40,8,12,.6);color:var(--gold-light);font-size:13px;width:26px;height:26px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .2s}
+.card:hover .thumb.zoomable::after{opacity:1}
 #sizeSheet .sz-browse{gap:8px}
 #sizeSheet .sz-goto{display:inline-flex;align-items:center;gap:8px;background:var(--cream-2,#f6ecdc);
   border:1.5px solid var(--gold);border-radius:12px;padding:11px 16px;cursor:pointer;
@@ -816,6 +832,10 @@ footer .eyebrow,footer .ornament{color:var(--gold-light)}
   </div>
   <div id="ipBody"><div id="ipChips" style="display:none"></div><div class="menu-grid" id="ipGrid"></div></div>
 </div>
+<div id="photoBox" onclick="closePhoto()">
+  <button class="pb-close" onclick="closePhoto()">×</button>
+  <figure><img alt=""><figcaption></figcaption></figure>
+</div>
 <div id="sizeSheet" onclick="if(event.target===this)closeSizes()">
   <div class="sz-box">
     <div class="sz-head"><h3 class="sz-title"></h3><button class="co-close" onclick="closeSizes()">×</button></div>
@@ -1393,6 +1413,10 @@ function itemCard(it){
                   : `<button class="add-btn" onclick="addItem(${it.id})">${T('m.add')}</button>`);
     d.innerHTML=`<div class="thumb">${un?('<span class="soldout">'+T('m.soldout')+'</span>'):''}${imgTag(it.img+(it.imgV?('&v='+it.imgV):''))}</div><div class="body">${badge}<h3>${dispName(it)}</h3><div class="desc">${itemSub(it)}</div><div class="row"><div class="price">${priceTxt}</div>${btn}</div></div>`;
     if(it._dish&&!un){const bt=d.querySelector('[data-dish]');if(bt)bt.onclick=()=>openSizes(it._src);}
+    /* الصورة تُفتح بحجمها عند الضغط — ولا تُفتح حين لا صورة للصنف */
+    if(it.img){const th=d.querySelector('.thumb');
+      if(th&&th.querySelector('img')){th.classList.add('zoomable');
+        th.onclick=()=>openPhoto(it.img+(it.imgV?('&v='+it.imgV):''),dispName(it));}}
     return d;}
 }
 function fillCat(i){
@@ -1425,6 +1449,20 @@ function openSizes(src){
   host.classList.remove('step2');
   host.classList.add('open');
 }
+/* عارض الصورة */
+function openPhoto(src,cap){
+  const b=document.getElementById('photoBox');if(!b||!src)return;
+  b.querySelector('img').src=src;
+  b.querySelector('figcaption').textContent=cap||'';
+  b.classList.add('open');
+  try{document.body.style.overflow='hidden';}catch(_){}
+}
+function closePhoto(){
+  const b=document.getElementById('photoBox');if(!b)return;
+  b.classList.remove('open');b.querySelector('img').src='';
+  try{document.body.style.overflow='';}catch(_){}
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closePhoto();});
 /* شريحة بعدّاد: ضغطة تزيد واحداً، وعلامة الناقص تنقص */
 function counterChip(a,chosen){
   const c=document.createElement('button');c.className='sz-chip';
