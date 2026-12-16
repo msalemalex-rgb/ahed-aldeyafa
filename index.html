@@ -222,6 +222,15 @@ header.scrolled{background:var(--maroon-dark);box-shadow:0 6px 24px rgba(0,0,0,.
 #sizeSheet .sz-chip .sz-less{font-style:normal;font-weight:900;font-size:15px;color:var(--gold-light);
   padding:0 6px;margin-inline-end:2px;line-height:1;cursor:pointer}
 #sizeSheet .sz-chip .sz-less:hover{color:#fff}
+#sizeSheet .sz-browse{gap:8px}
+#sizeSheet .sz-goto{display:inline-flex;align-items:center;gap:8px;background:var(--cream-2,#f6ecdc);
+  border:1.5px solid var(--gold);border-radius:12px;padding:11px 16px;cursor:pointer;
+  font-family:'Cairo';font-weight:800;font-size:13.5px;color:var(--maroon);transition:.18s}
+#sizeSheet .sz-goto:hover{background:var(--maroon);color:var(--gold-light);border-color:var(--maroon)}
+#sizeSheet .sz-goto span{font-size:16px;line-height:1;opacity:.7;font-weight:900}
+#sizeSheet .sz-goto.on{background:var(--maroon);color:var(--gold-light);border-color:var(--maroon)}
+#sizeSheet .sz-sub{margin-top:2px}
+#sizeSheet .sz-sub .sz-chips{background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px}
 #sizeSheet .sz-done{margin-top:12px;background:var(--maroon);color:var(--gold-light);border:none;border-radius:12px;
   padding:14px;font-family:'Cairo';font-weight:800;font-size:15.5px;cursor:pointer}
 #sizeSheet .sz-done:hover{background:var(--maroon-dark)}
@@ -1416,17 +1425,39 @@ function openSizes(src){
   host.classList.remove('step2');
   host.classList.add('open');
 }
+/* شريحة بعدّاد: ضغطة تزيد واحداً، وعلامة الناقص تنقص */
+function counterChip(a,chosen){
+  const c=document.createElement('button');c.className='sz-chip';
+  const draw=()=>{
+    const q=chosen.get(a)||0;
+    c.classList.toggle('on',q>0);
+    c.innerHTML=(q>0?('<i class="sz-less">\u2212</i><u class="sz-q">'+q+'</u>'):'')+
+                escH(itName(a))+' <b>'+Number(a.price).toFixed(3)+'</b>';
+    const m=c.querySelector('.sz-less');
+    if(m)m.onclick=ev=>{ev.stopPropagation();const n=(chosen.get(a)||0)-1;
+      if(n<=0)chosen.delete(a);else chosen.set(a,n);draw();};
+  };
+  c.onclick=()=>{chosen.set(a,(chosen.get(a)||0)+1);draw();};
+  draw();return c;
+}
+/* أقسام الإضافات التي تُفتح من الورقة */
+function addonCats(){
+  const out=[];
+  (MENU||[]).forEach((c,i)=>{
+    if(c._shelf)return;
+    if(/إضاف|اضاف|سلطات|عصائر|مشروب|شوربات/.test(c.cat||'')&&visItems(c).length)out.push({i:i,name:catName(c)});
+  });
+  return out;
+}
 /* الخطوة الثانية داخل الورقة نفسها: الخيارات المطلوبة والإضافات معاً، ثم زر
    واحد يضيف كل شيء. وكانت شاشة الخيارات الأصلية تُفتح فوقها فتصير شاشتين. */
 function showConfigure(dish,size){
   const host=document.getElementById('sizeSheet');
   const dishTxt=dish.name+' '+dish._src;
+  /* الزيادة الخاصة بالطبق تبقى شرائح لقلّتها وصلتها المباشرة به. وما عداها
+     أزرار تفتح أقسامها، فالورقة كانت تحمل ثمانية عشر شريحة في شاشة واحدة. */
   const groups=[
-    {t:(LANG==='en'?'More '+dish.name:'زيادة '+dish.name), items:ADDONS.doubles.filter(a=>doubleMatches(a.name,dishTxt))},
-    {t:(LANG==='en'?'Sauces & sides':'معبوج ودقوس وحشو'), items:ADDONS.sauces},
-    {t:(LANG==='en'?'Salads':'سلطات'), items:ADDONS.salads},
-    {t:(LANG==='en'?'Drinks':'مشروبات'), items:ADDONS.drinks},
-    {t:(LANG==='en'?'Rice & trays':'عيش وصواني'), items:ADDONS.basics}
+    {t:(LANG==='en'?'More '+dish.name:'زيادة '+dish.name), items:ADDONS.doubles.filter(a=>doubleMatches(a.name,dishTxt))}
   ].filter(g=>g.items.length);
   host.querySelector('.sz-title').textContent=dispName(size)||dish.name;
   const list=host.querySelector('.sz-list');list.innerHTML='';
@@ -1456,23 +1487,37 @@ function showConfigure(dish,size){
   groups.forEach(g=>{
     const h=document.createElement('div');h.className='sz-grp';h.textContent=g.t;list.appendChild(h);
     const row=document.createElement('div');row.className='sz-chips';
-    g.items.forEach(a=>{
-      if(a.available===false)return;
-      const c=document.createElement('button');c.className='sz-chip';
-      const draw=()=>{
-        const q=chosen.get(a)||0;
-        c.classList.toggle('on',q>0);
-        c.innerHTML=(q>0?('<i class="sz-less">−</i><u class="sz-q">'+q+'</u>'):'')+
-                    escH(itName(a))+' <b>'+Number(a.price).toFixed(3)+'</b>';
-        const m=c.querySelector('.sz-less');
-        if(m)m.onclick=ev=>{ev.stopPropagation();const n=(chosen.get(a)||0)-1;
-          if(n<=0)chosen.delete(a);else chosen.set(a,n);draw();};
-      };
-      c.onclick=()=>{chosen.set(a,(chosen.get(a)||0)+1);draw();};
-      draw();row.appendChild(c);
-    });
+    g.items.forEach(a=>{if(a.available!==false)row.appendChild(counterChip(a,chosen));});
     list.appendChild(row);
   });
+  /* أزرار تفتح أصناف القسم داخل الورقة نفسها، لا تنقل إلى قسم آخر */
+  const browse=addonCats();
+  if(browse.length){
+    const h=document.createElement('div');h.className='sz-grp';
+    h.textContent=(LANG==='en'?'Add more':'أضف أصنافاً أخرى');list.appendChild(h);
+    const row=document.createElement('div');row.className='sz-chips sz-browse';
+    const sub=document.createElement('div');sub.className='sz-sub';
+    let openCat=-1;
+    browse.forEach(b=>{
+      const g=document.createElement('button');g.className='sz-goto';
+      g.innerHTML=escH(b.name)+' <span>+</span>';
+      g.onclick=()=>{
+        openCat=(openCat===b.i)?-1:b.i;
+        row.querySelectorAll('.sz-goto').forEach(x=>x.classList.remove('on'));
+        sub.innerHTML='';
+        if(openCat<0)return;
+        g.classList.add('on');
+        const inner=document.createElement('div');inner.className='sz-chips';
+        visItems(MENU[b.i]).forEach(a=>{
+          if(a.available===false)return;
+          inner.appendChild(counterChip(a,chosen));
+        });
+        sub.appendChild(inner);
+      };
+      row.appendChild(g);
+    });
+    list.appendChild(row);list.appendChild(sub);
+  }
   const fin=document.createElement('button');fin.className='sz-done';
   fin.textContent=T('m.add');
   fin.onclick=()=>{
