@@ -188,7 +188,7 @@ header.scrolled{background:var(--maroon-dark);box-shadow:0 6px 24px rgba(0,0,0,.
 .card .serves{display:inline-block;background:rgba(200,150,47,.18);color:var(--maroon-dark);font-family:'Cairo';
   font-weight:800;font-size:11.5px;padding:3px 9px;border-radius:50px;margin-bottom:5px}
 /* ورقة اختيار العدد */
-#sizeSheet{position:fixed;inset:0;background:rgba(40,12,18,.55);display:none;align-items:flex-end;justify-content:center;z-index:120;backdrop-filter:blur(3px)}
+#sizeSheet{position:fixed;inset:0;background:rgba(40,12,18,.55);display:none;align-items:flex-end;justify-content:center;z-index:260;backdrop-filter:blur(3px)}
 #sizeSheet.open{display:flex}
 @media(min-width:720px){#sizeSheet{align-items:center}}
 #sizeSheet .sz-box{background:var(--cream);width:100%;max-width:460px;max-height:82vh;display:flex;flex-direction:column;
@@ -230,7 +230,12 @@ header.scrolled{background:var(--maroon-dark);box-shadow:0 6px 24px rgba(0,0,0,.
 /* الكمبيوتر يتسع لخمسة أو ستة في الصف، لا ثلاثة. والحاوية 1180 بكسل تضيق
    عن ذلك، فتتوسّع في قسم المنيو وحده على الشاشات العريضة. */
 @media(min-width:1280px){#menu .container{max-width:1400px}}
-#trayGrid{margin-top:2px;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+#trayGrid{display:block;margin-top:2px}
+.tray-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+.tray-group{font-family:'Aref Ruqaa';font-size:20px;color:var(--maroon);margin:26px 0 12px;
+  display:flex;align-items:center;gap:12px}
+.tray-group::after{content:"";flex:1;height:1px;background:rgba(200,150,47,.45)}
+.tray-group:first-child{margin-top:8px}
 #trayGrid .card .body{padding:11px 12px 13px}
 #trayGrid .card h3{font-size:14px;margin-bottom:4px;line-height:1.45}
 #trayGrid .card .desc{font-size:11.5px;margin-bottom:9px}
@@ -238,7 +243,7 @@ header.scrolled{background:var(--maroon-dark);box-shadow:0 6px 24px rgba(0,0,0,.
 #trayGrid .card .add-btn{font-size:12.5px;padding:8px 12px}
 #trayGrid .card .serves{font-size:11px;padding:3px 8px}
 /* الهاتف عمودان كما كان: الحدّ الأدنى 190 بكسل لا يتسع لعمودين في 370، فيُثبَّت */
-@media(max-width:620px){#trayGrid{grid-template-columns:repeat(2,1fr)!important;gap:10px}}
+@media(max-width:620px){.tray-cards{grid-template-columns:repeat(2,1fr);gap:10px}.tray-group{font-size:17px;margin:20px 0 10px}}
 .catering-banner{display:flex;align-items:center;gap:14px;margin-top:18px;cursor:pointer;
   background:linear-gradient(135deg,var(--maroon),var(--maroon-dark));border:1px solid var(--gold);
   border-radius:14px;padding:16px 20px;box-shadow:0 8px 22px rgba(110,20,35,.18);transition:.22s}
@@ -794,11 +799,11 @@ footer .eyebrow,footer .ornament{color:var(--gold-light)}
     </div>
   </div>
   <div id="ipBody"><div id="ipChips" style="display:none"></div><div class="menu-grid" id="ipGrid"></div></div>
-  <div id="sizeSheet" onclick="if(event.target===this)closeSizes()">
-    <div class="sz-box">
-      <div class="sz-head"><h3 class="sz-title"></h3><button class="co-close" onclick="closeSizes()">×</button></div>
-      <div class="sz-list"></div>
-    </div>
+</div>
+<div id="sizeSheet" onclick="if(event.target===this)closeSizes()">
+  <div class="sz-box">
+    <div class="sz-head"><h3 class="sz-title"></h3><button class="co-close" onclick="closeSizes()">×</button></div>
+    <div class="sz-list"></div>
   </div>
 </div>
 <div id="catOverlay">
@@ -1088,14 +1093,14 @@ function catImage(c){
 /* ===== الصفحة الأولى =====
    الصواني تُعرض أصنافها على الصفحة مباشرة وفوقها تبويبات، لا داخل قسم يُفتح.
    وتحتها «الوجبات الفردية» وباقي الأقسام ككروت تُفتح كما كانت. */
-let TRAY_TAB='top';
+let TRAY_TAB='all';
 function trayTabsList(){
   const sh=MENU[trayShelfIndex()];
   const tabs=[];
+  if(sh)tabs.push({k:'all',ar:'كل الصواني',en:'All trays'});
   const top=MENU.find(c=>c._shelf==='top');
   if(top&&(top.items||[]).length)tabs.push({k:'top',ar:'الأكثر طلباً',en:'Most ordered'});
   if(sh){
-    tabs.push({k:'all',ar:'كل الصواني',en:'All trays'});
     ['qozi','meat','chicken','fish','sea'].forEach(g=>{
       if((sh.items||[]).some(it=>it._grp===g))tabs.push({k:g,ar:GRP_AR[g],en:GRP_AR[g]});
     });
@@ -1123,7 +1128,23 @@ function renderTrays(){
     tabsHost.appendChild(b);
   });
   grid.innerHTML='';
-  trayTabItems().forEach(it=>grid.appendChild(itemCard(it)));
+  /* تبويب «كل الصواني» يعرض الأطباق تحت عناوين تقسمها، لا قائمة واحدة طويلة */
+  if(TRAY_TAB==='all'){
+    const sh=MENU[trayShelfIndex()],all=sh?visItems(sh):[];
+    ['qozi','meat','chicken','fish','sea'].forEach(g=>{
+      const list=all.filter(it=>it._grp===g);
+      if(!list.length)return;
+      const h=document.createElement('h4');h.className='tray-group';h.textContent=GRP_AR[g];
+      grid.appendChild(h);
+      const row=document.createElement('div');row.className='tray-cards';
+      list.forEach(it=>row.appendChild(itemCard(it)));
+      grid.appendChild(row);
+    });
+    return;
+  }
+  const row=document.createElement('div');row.className='tray-cards';
+  trayTabItems().forEach(it=>row.appendChild(itemCard(it)));
+  grid.appendChild(row);
 }
 function renderMenu(){
   renderTrays();
