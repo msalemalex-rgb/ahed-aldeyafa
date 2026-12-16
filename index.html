@@ -602,7 +602,6 @@ footer .eyebrow,footer .ornament{color:var(--gold-light)}
 <section class="section pattern" id="menu"><div class="container">
   <div style="text-align:center"><span class="eyebrow" data-i18n="menu.eyebrow">قائمة الطعام</span><h2 class="section-title" data-i18n="menu.title">اختر طبقك المفضّل</h2><div class="ornament">❖</div><p class="section-sub" data-i18n="menu.sub">أطباق كويتية أصيلة تُعدّ طازجة كل يوم</p></div>
   <div class="menu-tabs" id="menuTabs"></div>
-  <div id="serveStrip"></div>
   <div class="cat-grid" id="catGrid"></div>
   <div class="menu-grid" id="menuGrid" style="display:none"></div>
 </div></section>
@@ -1046,7 +1045,6 @@ function catImage(c){
 }
 function renderMenu(){
   const cg=document.getElementById('catGrid');cg.innerHTML='';
-  renderServeStrip();
   /* كارت العزائم أولاً — كان يُضاف آخر كارت بعد كل الأقسام، وهو أهم باب دخول */
   {
     const d=document.createElement('div');d.className='cat-card';d.onclick=()=>openCateringTab();
@@ -1203,13 +1201,6 @@ function renderTrayChips(i){
     r1.appendChild(mk(GRP_AR[g]+' ('+n+')',GRP_PICK===g,()=>{GRP_PICK=g;fillCat(i);renderTrayChips(i);}));
   });
   host.appendChild(r1);
-  const r2=document.createElement('div');r2.className='chip-row';
-  r2.appendChild(mk(LANG==='en'?'Any size':'أي عدد',!SERVE_PICK,()=>{SERVE_PICK='';fillCat(i);renderTrayChips(i);}));
-  SERVE_BANDS.forEach(b=>{
-    const n=cnt(b);if(!n)return;
-    r2.appendChild(mk((LANG==='en'?b.en:b.ar)+' ('+n+')',SERVE_PICK===b.k,()=>{SERVE_PICK=b.k;fillCat(i);renderTrayChips(i);}));
-  });
-  host.appendChild(r2);
 }
 /* الطبق يظهر إن كان أحد أحجامه يطابق العدد المختار */
 function dishMatchesBand(it,b){
