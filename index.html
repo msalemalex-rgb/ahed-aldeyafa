@@ -889,10 +889,13 @@ function catName(c){return (LANG==='en'&&c&&c.catEn)?c.catEn:(c?(c.cat||''):'');
    لعدد معيّن بدل أن يتنافس كل قسم على وصول الزائر إليه. */
 const SHELF={
   /* أصناف رفّ «الأكثر طلباً» — تُطابق بالاسم، وتخلط البروتينات قصداً */
-  top:['قوزي استرالي كامل','نصف قوزي استرالي',
-       'صينية لحم استرالي  استيل تكفي عشر اشخاص',
-       'صينية استيل مجبوس دجاج تكفي عشر اشخاص',
-       'ربع قوزي استرالي يد و جنب'],
+  /* رفّ العرض: بروتين مختلف في كل كارت وسعر مختلف، فيُعرض الزبيدي والروبيان
+     مع اللحم والدجاج بدل أن يتصدّر الرفّ طبق واحد بأحجامه. */
+  top:['قوزي استرالي كامل',
+       'صينية زبيدي ملكي استيل تكفي سبعة اشخاص',
+       'صينية لحم استرالي استيل تكفي عشر اشخاص',
+       'صينية استيل مموش روبيان طري تكفي سبعة اشخاص',
+       'صينية استيل مجبوس دجاج تكفي عشر اشخاص'],
   serveWords:[['شخصين',2],['شخصان',2],['ثلاث',3],['ثلاثة',3],['اربع',4],['أربع',4],
               ['خمس',5],['خمسة',5],['ست',6],['سبع',7],['سبعة',7],['عشر',10],['عشرة',10]],
   qoziServes:[['كامل',35],['نصف',20],['ربع',10]]
@@ -971,8 +974,10 @@ function reshapeMenu(src){
     });
   });
   dishes.sort((a,b)=>Number(a.price)-Number(b.price));
-  const byName={};trayItems.forEach(it=>{byName[String(it.name||'').trim()]=it;});
-  const topItems=SHELF.top.map(n=>byName[n.trim()]).filter(Boolean);
+  /* المطابقة بعد توحيد المسافات: بعض الأسماء تحمل مسافتين متتاليتين */
+  const nrm=s=>String(s||'').replace(/\s+/g,' ').trim();
+  const byName={};trayItems.forEach(it=>{byName[nrm(it.name)]=it;});
+  const topItems=SHELF.top.map(n=>byName[nrm(n)]).filter(Boolean);
   const out=[];
   if(topItems.length)out.push({cat:'الأكثر طلباً',catEn:'Most ordered',items:topItems,_shelf:'top'});
   if(dishes.length)out.push({cat:'الصواني والعزائم',catEn:'Trays & gatherings',items:dishes,_shelf:'trays'});
