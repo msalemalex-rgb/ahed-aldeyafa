@@ -940,7 +940,9 @@ const SHELF={
        'صواني مجبوس الدجاج'],
   serveWords:[['شخصين',2],['شخصان',2],['ثلاث',3],['ثلاثة',3],['اربع',4],['أربع',4],
               ['خمس',5],['خمسة',5],['ست',6],['سبع',7],['سبعة',7],['عشر',10],['عشرة',10]],
-  qoziServes:[['كامل',35],['نصف',20],['ربع',10]]
+  /* لا تُفترض أعداد للقوزي: وحدته ربع ونصف وكامل، والعدد الحقيقي يعرفه المطعم
+     وحده. وافتراضه يُخفي الفرق بين «ربع يد و جنب» و«ربع فخذ» فيظهران سطرين
+     متطابقين. فيُعرض اسم الحجم كما هو. */
 };
 const isTrayCat=c=>/صوان|صينية|قوزي/.test((c&&c.cat)||'');
 const isExtraCat=c=>/إضاف|اضاف|عصائر|مشروب/.test((c&&c.cat)||'');
@@ -964,15 +966,11 @@ function proteinOf(txt){
   return '';
 }
 function dishName(cat){return String(cat||'').replace(/^(صواني|صينية)\s*/,'').trim()||String(cat||'').trim();}
+/* العدد يُقرأ من اسم الصنف نفسه فقط. ما لم يذكره اسمه فلا يُفترض له عدد. */
 function parseServes(it,cat){
   const n=String((it&&it.name)||'');
-  if(/قوزي/.test(n)||/قوزي/.test(String(cat||''))){
-    for(const [w,v] of SHELF.qoziServes)if(n.indexOf(w)>=0)return v;
-    return 10;
-  }
   const m=n.match(/تكفي\s*([^\s]+)/);
   if(m){for(const [w,v] of SHELF.serveWords)if(m[1].indexOf(w)>=0)return v;}
-  for(const [w,v] of SHELF.serveWords)if(n.indexOf('تكفي '+w)>=0)return v;
   return 0;
 }
 /* يبني قائمة معروضة جديدة من قائمة الإدارة دون تعديلها */
@@ -1008,8 +1006,10 @@ function reshapeMenu(src){
     const prices=sizes.map(x=>Number(x.price)||0);
     dishes.push({
       id:'dish:'+src, _dish:true, _sizes:sizes, _src:src,
-      _grp:sizes[0]._grp, _minServes:Math.min(...sizes.map(x=>x._serves||0)),
-      _maxServes:Math.max(...sizes.map(x=>x._serves||0)),
+      /* المدى يُحسب من الأحجام التي ذكر اسمها عددها فقط */
+      _grp:sizes[0]._grp,
+      _minServes:(()=>{const v=sizes.map(x=>x._serves).filter(Boolean);return v.length?Math.min(...v):0;})(),
+      _maxServes:(()=>{const v=sizes.map(x=>x._serves).filter(Boolean);return v.length?Math.max(...v):0;})(),
       name:dishName(src), nameEn:'', desc:(sizes[0]&&sizes[0].desc)||'',
       price:Math.min(...prices), img:withImg?withImg.img:'', imgV:withImg?withImg.imgV:'',
       available:sizes.some(x=>x.available!==false)
@@ -1338,9 +1338,11 @@ function servesTxt(n){
 }
 function dishBadge(it){
   const a=it._minServes,b=it._maxServes,k=(it._sizes||[]).length;
-  if(LANG==='en')return (a===b?('Serves '+a):(a+'–'+b+' people'))+(k>1?(' · '+k+' sizes'):'');
-  const who=(a===b)?servesTxt(a):('من '+a+' إلى '+b+' أشخاص');
-  return who+(k>1?(' · '+plural(k,'حجم واحد','حجمان','أحجام','حجماً')):'');
+  const sizes=LANG==='en'?(k>1?(k+' sizes'):''):(k>1?plural(k,'حجم واحد','حجمان','أحجام','حجماً'):'');
+  if(!a||!b)return sizes;                       /* لا عدد معلوماً: الأحجام وحدها */
+  const who=LANG==='en'?(a===b?('Serves '+a):(a+'–'+b+' people'))
+                       :((a===b)?servesTxt(a):('من '+a+' إلى '+b+' أشخاص'));
+  return who+(sizes?(' · '+sizes):'');
 }
 /* اسم العرض: الشارة تقول «تكفي 10 أشخاص»، فلا داعي أن يكرّرها الاسم.
    تُحذف العبارة من المعروض فقط — والاسم الحقيقي يبقى كما هو في السلة والطلب. */
