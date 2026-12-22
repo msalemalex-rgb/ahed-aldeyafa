@@ -13,6 +13,7 @@
       "env": ["KV_REST_API_URL"],
       "headers": { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
       "transforms": [
+        { "type": "request.query", "op": "delete", "target": { "key": { "neq": "-" } } },
         {
           "type": "request.headers",
           "op": "set",
