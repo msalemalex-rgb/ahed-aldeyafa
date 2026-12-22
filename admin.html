@@ -1045,10 +1045,25 @@ function stopFailAlarm(){
 // استئناف الصوت عند أي تفاعل
 document.addEventListener('click',()=>{if(audioCtx&&audioCtx.state==="suspended")audioCtx.resume();});
 
+/* آخر نسخة وصلت من السيرفر ورقمها. نرسل الرقم مع كل سؤال، فإن لم يتغيّر شيء
+   ردّ السيرفر بكلمة واحدة بدل القائمة كاملة، ونكمل من النسخة المحفوظة هنا كما هي
+   — فالتنبيه والعرض يعملان تمامًا كما لو وصلت القائمة. ومرة كل دقيقة نطلب
+   مراجعة القائمة نفسها (full) احتياطًا. */
+const LASTV={};
+function getList(path,field){
+  const c=LASTV[path], t=Date.now(), full=c&&t-c.at>=60000;
+  const q=c?((path.indexOf('?')<0?'?':'&')+'v='+c.v+'&r='+c.r+(full?'&full=1':'')):'';
+  return fetch(path+q,{headers:akHdr()}).then(r=>r.json()).then(function(d){
+    if(d.same&&c){c.r=d.r;if(full)c.at=t;const o={};o[field]=JSON.parse(c.json);return o;}
+    if(d.v&&d[field])LASTV[path]={v:d.v,r:d.r,at:t,json:JSON.stringify(d[field])};
+    return d;
+  });
+}
+
 /* ===== الطلبات ===== */
 function loadOrders(){
   if(!KEY)return;
-  fetch('/api/orders',{headers:akHdr()}).then(r=>r.json()).then(d=>{
+  getList('/api/orders','orders').then(d=>{
     if(!d.orders)return;
     let fresh=0, freshFail=0, freshPend=0, freshNew=0, freshWa=0;
     d.orders.forEach(o=>{
@@ -1731,7 +1746,7 @@ function printKitchen(id){
 /* ===== الحجوزات ===== */
 function loadReservations(){
   if(!KEY)return;
-  fetch('/api/orders?rsv=1',{headers:akHdr()}).then(r=>r.json()).then(d=>{
+  getList('/api/orders?rsv=1','reservations').then(d=>{
     if(!d.reservations)return;
     let fresh=0;
     d.reservations.forEach(o=>{ if(!resSeen.has(o.id)){ resSeen.add(o.id); if(!resFirst && (!o.status||o.status==="new")) fresh++; } });

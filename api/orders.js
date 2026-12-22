@@ -1,6 +1,6 @@
 // /api/orders — POST: إنشاء طلب | GET: قائمة الطلبات (أدمن) | PATCH: تحديث الحالة (أدمن)
 // GET ?debug=1 (أدمن): يرجّع آخر تشخيصات الدفع (pay_debug) لمتابعة عمليات Hesabe
-const { addOrder, listOrders, setOrderStatus, addReservation, listReservations, cmd, rateLimit, clientIp } = require("../lib/kv");
+const { addOrder, listOrders, listIfChanged, setOrderStatus, addReservation, cmd, rateLimit, clientIp } = require("../lib/kv");
 const { priceOrder } = require("../lib/pricing");
 
 // حدود إنشاء الطلبات — تمنع إغراق لوحة التحكم بطلبات وهمية
@@ -254,7 +254,13 @@ module.exports = async (req, res) => {
       }
       if (!isAdmin(req)) return res.status(401).json({ error: "unauthorized" });
       // قائمة الحجوزات (أدمن) — مدموج من /api/reservations
-      if (req.query && req.query.rsv === "1") return res.status(200).json({ reservations: await listReservations(300) });
+      // ?v= و r= آخر نسخة عند اللوحة: لو لم يتغيّر شيء يرجع { same: true } فقط
+      const q = req.query || {};
+      const known = { v: String(q.v || ""), r: String(q.r || ""), full: q.full === "1" };
+      if (req.query && req.query.rsv === "1") {
+        const r = await listIfChanged("reservations", "rsv:", 300, known);
+        return res.status(200).json(r.same ? { same: true, v: r.v, r: r.r } : { v: r.v, r: r.r, reservations: r.rows });
+      }
       if (req.query && req.query.cleanupCod === "1") return await cleanupCod(req, res);
       if (req.query && (req.query.debug === "1" || req.query.debug === "true")) {
         const rows = await cmd(["LRANGE", "pay_debug", "0", "49"]);
@@ -264,7 +270,8 @@ module.exports = async (req, res) => {
       {
         // ?limit= للأدمن (لصفحة العملاء) — الافتراضي 200 والحد الأقصى 1000
         const lim = Math.max(1, Math.min(parseInt((req.query && req.query.limit) || "200", 10) || 200, 1000));
-        return res.status(200).json({ orders: await listOrders(lim) });
+        const r = await listIfChanged("orders", "order:", lim, known);
+        return res.status(200).json(r.same ? { same: true, v: r.v, r: r.r } : { v: r.v, r: r.r, orders: r.rows });
       }
     }
     if (req.method === "PATCH") {
