@@ -432,8 +432,8 @@ function doLogin(e){
     /* اللوحة كانت تسأل السيرفر كل ٦ ثوانٍ طوال الوقت حتى والشاشة مطفأة أو التبويب
        في الخلفية، وهذا وحده كان يستهلك حصة التشغيل بلا فائدة. الآن نسأل فقط
        والأدمن ينظر إلى اللوحة، ونحدّث فورًا لحظة عودته إليها. */
-    setInterval(function(){if(document.visibilityState==='visible')loadOrders();},6000);
-    setInterval(function(){if(document.visibilityState==='visible')loadReservations();},30000);
+    setInterval(function(){if(document.visibilityState==='visible')pollBoard();},6000);
+    setInterval(function(){if(document.visibilityState==='visible'&&(revDown||!REVK))loadReservations();},30000);
     document.addEventListener('visibilitychange',function(){
       if(document.visibilityState==='visible'){loadOrders();loadReservations();ackServer(1);}
     });
@@ -1050,20 +1050,46 @@ document.addEventListener('click',()=>{if(audioCtx&&audioCtx.state==="suspended"
    — فالتنبيه والعرض يعملان تمامًا كما لو وصلت القائمة. ومرة كل دقيقة نطلب
    مراجعة القائمة نفسها (full) احتياطًا. */
 const LASTV={};
+/* معرّف رقم آخر كتابة: يصل مع القائمة، وبه تسأل اللوحة المخزن مباشرة (/rev/..)
+   كل ٦ ثوانٍ «هل تغيّر شيء؟» دون تشغيل السيرفر. */
+let REVK='', revDown=false;
 function getList(path,field){
   const c=LASTV[path], t=Date.now(), full=c&&t-c.at>=60000;
   const q=c?((path.indexOf('?')<0?'?':'&')+'v='+c.v+'&r='+c.r+(full?'&full=1':'')):'';
-  return fetch(path+q,{headers:akHdr()}).then(r=>r.json()).then(function(d){
+  /* المراجعة الكاملة كل دقيقة توقف التنبيه المتكرر أيضًا، بدل نداء ثانٍ لنفس الغرض */
+  let ack='';
+  if(full&&field==='orders'&&document.visibilityState==='visible'){ack='&ack=1';lastAck=t;}
+  return fetch(path+q+ack,{headers:akHdr()}).then(r=>r.json()).then(function(d){
+    if(d.k)REVK=d.k;
     if(d.same&&c){c.r=d.r;if(full)c.at=t;const o={};o[field]=JSON.parse(c.json);return o;}
     if(d.v&&d[field])LASTV[path]={v:d.v,r:d.r,at:t,json:JSON.stringify(d[field])};
     return d;
   });
 }
 
+/* ===== دورة اللوحة كل ٦ ثوانٍ =====
+   نسأل عن الرقم وحده: تغيّر؟ نطلب القائمة فورًا كما كان. لم يتغيّر؟ نكمل من النسخة
+   المحفوظة. وأي تعثّر في السؤال المباشر يعود بنا في الدورة نفسها إلى سؤال السيرفر. */
+function pollBoard(){
+  if(!KEY)return;
+  const a=LASTV['/api/orders'], b=LASTV['/api/orders?rsv=1'], t=Date.now();
+  if(!REVK||!a||t-a.at>=60000){loadOrders();return;}
+  fetch('/rev/'+REVK,{cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json();}).then(function(j){
+    if(!j||j.error||!('result' in j))throw 0;
+    return String(j.result==null?'0':j.result);
+  }).then(function(n){
+    revDown=false;
+    if(n!==a.r)loadOrders(); else applyOrders({orders:JSON.parse(a.json)});
+    if(!b||n!==b.r||t-b.at>=300000)loadReservations();
+  },function(){revDown=true;loadOrders();});
+}
+
 /* ===== الطلبات ===== */
 function loadOrders(){
   if(!KEY)return;
-  getList('/api/orders','orders').then(d=>{
+  getList('/api/orders','orders').then(applyOrders).catch(()=>{});
+}
+function applyOrders(d){
     if(!d.orders)return;
     let fresh=0, freshFail=0, freshPend=0, freshNew=0, freshWa=0;
     d.orders.forEach(o=>{
@@ -1092,7 +1118,6 @@ function loadOrders(){
     /* كل الأرقام تتحدّث مع كل دورة طلبات (كل ٦ ثوانٍ) بدل انتظار فتح التبويب */
     try{ syncCustomers(); }catch(_){}
     try{ renderReservations(); }catch(_){}
-  }).catch(()=>{});
 }
 /* عدّاد العملاء مبنيّ على الطلبات نفسها، فنُحدِّثه من دورة الطلبات الجارية بدل
    إعادة تحميل ألف طلب. التحميل الكامل يحدث مرة عند الدخول ومع زر التحديث. */

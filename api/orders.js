@@ -1,6 +1,6 @@
 // /api/orders — POST: إنشاء طلب | GET: قائمة الطلبات (أدمن) | PATCH: تحديث الحالة (أدمن)
 // GET ?debug=1 (أدمن): يرجّع آخر تشخيصات الدفع (pay_debug) لمتابعة عمليات Hesabe
-const { addOrder, listOrders, listIfChanged, setOrderStatus, addReservation, cmd, rateLimit, clientIp } = require("../lib/kv");
+const { addOrder, listOrders, listIfChanged, REV_ID, setOrderStatus, addReservation, cmd, rateLimit, clientIp } = require("../lib/kv");
 const { priceOrder } = require("../lib/pricing");
 
 // حدود إنشاء الطلبات — تمنع إغراق لوحة التحكم بطلبات وهمية
@@ -259,7 +259,7 @@ module.exports = async (req, res) => {
       const known = { v: String(q.v || ""), r: String(q.r || ""), full: q.full === "1" };
       if (req.query && req.query.rsv === "1") {
         const r = await listIfChanged("reservations", "rsv:", 300, known);
-        return res.status(200).json(r.same ? { same: true, v: r.v, r: r.r } : { v: r.v, r: r.r, reservations: r.rows });
+        return res.status(200).json(r.same ? { same: true, v: r.v, r: r.r, k: REV_ID } : { v: r.v, r: r.r, k: REV_ID, reservations: r.rows });
       }
       if (req.query && req.query.cleanupCod === "1") return await cleanupCod(req, res);
       if (req.query && (req.query.debug === "1" || req.query.debug === "true")) {
@@ -270,8 +270,13 @@ module.exports = async (req, res) => {
       {
         // ?limit= للأدمن (لصفحة العملاء) — الافتراضي 200 والحد الأقصى 1000
         const lim = Math.max(1, Math.min(parseInt((req.query && req.query.limit) || "200", 10) || 200, 1000));
-        const r = await listIfChanged("orders", "order:", lim, known);
-        return res.status(200).json(r.same ? { same: true, v: r.v, r: r.r } : { v: r.v, r: r.r, orders: r.rows });
+        // ack=1: اللوحة مفتوحة أمام الأدمن، فيُوقَف التنبيه المتكرر في النداء نفسه
+        // بدل نداء ثانٍ كل دقيقة إلى /api/push.
+        const [r] = await Promise.all([
+          listIfChanged("orders", "order:", lim, known),
+          q.ack === "1" && push && push.clearActive ? push.clearActive() : null,
+        ]);
+        return res.status(200).json(r.same ? { same: true, v: r.v, r: r.r, k: REV_ID } : { v: r.v, r: r.r, k: REV_ID, orders: r.rows });
       }
     }
     if (req.method === "PATCH") {

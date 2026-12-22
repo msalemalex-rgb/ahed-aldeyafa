@@ -5,6 +5,24 @@
       "maxDuration": 15
     }
   },
+  "routes": [
+    {
+      "src": "^/rev/([a-f0-9]{32})$",
+      "methods": ["GET"],
+      "dest": "${KV_REST_API_URL}/get/rev:orders:$1",
+      "env": ["KV_REST_API_URL"],
+      "headers": { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
+      "transforms": [
+        {
+          "type": "request.headers",
+          "op": "set",
+          "target": { "key": "authorization" },
+          "args": "Bearer ${KV_REST_API_READ_ONLY_TOKEN}",
+          "env": ["KV_REST_API_READ_ONLY_TOKEN"]
+        }
+      ]
+    }
+  ],
   "rewrites": [
     {
       "source": "/menu",
